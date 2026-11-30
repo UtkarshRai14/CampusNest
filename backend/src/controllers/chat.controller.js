@@ -1,5 +1,4 @@
 const chatbotService = require('../services/aria/chatbot.service');
-const agentService = require('../services/aria/agent.service');
 const chatHistoryModel = require('../models/chatHistory.model');
 const { parseText } = require('../utils/validators');
 
@@ -29,12 +28,4 @@ async function clearHistory(req, res) {
   return res.json({ message: 'Chat history cleared' });
 }
 
-async function chatAgent(req, res) {
-  return res.json(await agentService.runListingAgent(readMessage(req)));
-}
-
-async function chatAgentSearch(req, res) {
-  return res.json(await agentService.runSearchAgent(readMessage(req)));
-}
-
-module.exports = { chat, chatGuest, clearHistory, chatAgent, chatAgentSearch };
+module.exports = { chat, chatGuest, clearHistory };

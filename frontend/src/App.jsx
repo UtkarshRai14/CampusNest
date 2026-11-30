@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import Navbar from './components/Navbar'
 import Home from './pages/Home'
@@ -11,7 +11,6 @@ import Listings from './pages/Listings'
 import PostListing from './pages/PostListing'
 import ListingDetail from './pages/ListingDetail'
 import Messages from './pages/Messages'
-import Analytics from './pages/Analytics'
 import Profile from './pages/Profile'
 import Admin from './pages/Admin'
 import NotFound from './pages/NotFound'
@@ -22,7 +21,10 @@ import socket from './api/socket'
 import useAuthStore from './store/authStore'
 
 export default function App() {
-  const { isAuthenticated, token, user, updateUser } = useAuthStore()
+  const { isAuthenticated, token, updateUser } = useAuthStore()
+
+  // Older versions remembered recently used login emails in this browser; remove them.
+  useEffect(() => { localStorage.removeItem('saved_emails') }, [])
 
   // Keep the stored user (WhatsApp number, admin flag) in sync with the server.
   useEffect(() => {
@@ -63,7 +65,6 @@ export default function App() {
         <Route path="/listings/:id" element={<ListingDetail />} />
         <Route path="/post" element={<PostListing />} />
         <Route path="/messages" element={<Messages />} />
-        <Route path="/analytics" element={isAuthenticated && user?.is_admin ? <Analytics /> : <Navigate to="/" replace />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<NotFound />} />

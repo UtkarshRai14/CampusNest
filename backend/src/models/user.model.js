@@ -152,11 +152,6 @@ async function findAll({ offset = 0, limit = 50, search = '' } = {}) {
   return { rows, total: countRows[0].total };
 }
 
-async function countAll() {
-  const { rows } = await pool.query('SELECT COUNT(*)::int AS count FROM users');
-  return rows[0].count;
-}
-
 // Foreign keys block deleting a user who still has related rows, so remove them first.
 // Returns the sender and receiver of each deleted message.
 async function deleteById(id) {
@@ -187,6 +182,5 @@ module.exports = {
   consumePasswordReset,
   updateProfile,
   findAll,
-  countAll,
   deleteById,
 };

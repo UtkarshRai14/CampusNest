@@ -7,6 +7,7 @@ const { initDb } = require('../src/db/init');
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 const ADVISORY_LOCK = [72891342, 1];
 const CORE_TABLES = ['users', 'listings', 'messages', 'chat_history'];
+const LEGACY_BASELINE = '0000_legacy_baseline';
 
 async function tableCount(client) {
   const { rows } = await client.query(
@@ -23,6 +24,28 @@ function readMigrations() {
       const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8');
       return { name, sql, checksum: crypto.createHash('sha256').update(sql).digest('hex') };
     });
+}
+
+// Read-only check used at API startup: returns the migrations not yet applied, and throws
+// if an applied migration no longer matches its file.
+async function findPendingMigrations(db = pool) {
+  const migrations = readMigrations();
+  const { rows: [{ present }] } = await db.query(
+    "SELECT to_regclass('public.schema_migrations') IS NOT NULL AS present"
+  );
+  if (!present) return [LEGACY_BASELINE, ...migrations.map((migration) => migration.name)];
+
+  const { rows } = await db.query('SELECT version, checksum FROM schema_migrations');
+  const applied = new Map(rows.map((row) => [row.version, row.checksum]));
+  const pending = applied.has(LEGACY_BASELINE) ? [] : [LEGACY_BASELINE];
+  for (const migration of migrations) {
+    const checksum = applied.get(migration.name);
+    if (!checksum) pending.push(migration.name);
+    else if (checksum !== migration.checksum) {
+      throw new Error(`Applied migration ${migration.name} differs from the file on disk.`);
+    }
+  }
+  return pending;
 }
 
 async function runMigrations() {
@@ -42,7 +65,7 @@ async function runMigrations() {
     const { rows: history } = await client.query('SELECT version, checksum FROM schema_migrations');
     const applied = new Map(history.map((row) => [row.version, row.checksum]));
 
-    if (!applied.has('0000_legacy_baseline')) {
+    if (!applied.has(LEGACY_BASELINE)) {
       const existingCoreTables = await tableCount(client);
       if (existingCoreTables !== 0 && existingCoreTables !== CORE_TABLES.length) {
         throw new Error('Database has a partial CampusNest schema. No baseline was recorded; inspect it before migrating.');
@@ -54,7 +77,7 @@ async function runMigrations() {
       await initDb(client);
       await client.query(
         'INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2) ON CONFLICT (version) DO NOTHING',
-        ['0000_legacy_baseline', 'initDb-v1']
+        [LEGACY_BASELINE, 'initDb-v1']
       );
     }
 
@@ -95,4 +118,4 @@ if (require.main === module) {
     .finally(() => pool.end());
 }
 
-module.exports = { runMigrations, readMigrations };
+module.exports = { runMigrations, readMigrations, findPendingMigrations };
