@@ -28,17 +28,6 @@ if (!suppliedSecret && !['development', 'test'].includes(nodeEnv)) {
   throw new Error('SECRET_KEY must be configured outside development and test environments.');
 }
 
-const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || '').split(',').map((value) => value.trim()).filter(Boolean);
-const trustProxyHops = process.env.TRUST_PROXY_HOPS === undefined || process.env.TRUST_PROXY_HOPS === ''
-  ? 0
-  : Number(process.env.TRUST_PROXY_HOPS);
-if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 10) {
-  throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10.');
-}
-if (trustedProxyCidrs.length && trustProxyHops) {
-  throw new Error('Set either TRUSTED_PROXY_CIDRS or TRUST_PROXY_HOPS, not both.');
-}
-
 const env = {
   port: parseInt(process.env.PORT || '8000', 10),
   // Comma-separated, so the deployed frontend and local development can both be allowed.
@@ -59,11 +48,9 @@ const env = {
   jwtSecret: suppliedSecret || developmentSecret,
   jwtAlgorithm,
   accessTokenExpireMinutes,
-  // Express "trust proxy": the proxy CIDRs, a hop count, or false (use the socket address).
-  trustProxy: trustedProxyCidrs.length ? trustedProxyCidrs : (trustProxyHops || false),
+  trustedProxyCidrs: (process.env.TRUSTED_PROXY_CIDRS || '').split(',').map((value) => value.trim()).filter(Boolean),
 
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.7-flash',
 
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',
@@ -74,12 +61,6 @@ if (!suppliedSecret) console.warn('[config] SECRET_KEY is not set - using the de
 
 if (!env.databaseUrl) {
   console.warn('[config] DATABASE_URL is not set - database connections will fail.');
-}
-
-if (nodeEnv === 'production' && !env.trustProxy) {
-  // Behind a load balancer every request then appears to come from the proxy, so all
-  // visitors share one rate-limit bucket.
-  console.warn('[config] Neither TRUST_PROXY_HOPS nor TRUSTED_PROXY_CIDRS is set - rate limits will treat all clients behind a proxy as one.');
 }
 
 module.exports = env;

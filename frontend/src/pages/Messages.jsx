@@ -57,16 +57,6 @@ function getQuickReplies(messages, currentUserId, isSeller) {
   return SELLER_TOPICS.find(t => t.keywords.some(k => text.includes(k))) || fallback
 }
 
-// Today's messages show only the time; older ones also show the date.
-function formatMessageTime(createdAt, now = new Date()) {
-  const date = new Date(createdAt)
-  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  if (date.toDateString() === now.toDateString()) return time
-  const sameYear = date.getFullYear() === now.getFullYear()
-  const day = date.toLocaleDateString([], { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })
-  return `${day}, ${time}`
-}
-
 const isInConversation = (msg, conv) => msg.listing_id === conv.listing_id
   && (msg.sender_id === conv.other_user_id || msg.receiver_id === conv.other_user_id)
 
@@ -498,7 +488,7 @@ export default function Messages() {
                             </div>
                           ) : m.content}
                           <div style={{ fontSize: 10, opacity: 0.7, marginTop: 4, textAlign: 'right' }}>
-                            {formatMessageTime(m.created_at)}
+                            {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             {isMine && ' ✓'}
                           </div>
                         </div>
@@ -574,4 +564,4 @@ export default function Messages() {
   )
 }
 
-export { mergeMessages, formatMessageTime }
+export { mergeMessages }

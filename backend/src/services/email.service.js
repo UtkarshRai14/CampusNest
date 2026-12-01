@@ -1,13 +1,6 @@
 const nodemailer = require('nodemailer');
 const env = require('../config/env');
 
-// Names are user-supplied, so they are escaped before being placed in the HTML body.
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
-}
-
 function getTransporter() {
   if (!env.smtpHost || !env.smtpUser || !env.smtpPassword || !env.smtpFrom) {
     throw new Error('SMTP email configuration is incomplete');
@@ -28,7 +21,7 @@ async function sendVerificationEmail(email, name, token) {
     to: email,
     subject: 'Verify your CampusNest email',
     text: `Hi ${name},\n\nVerify your CampusNest account by opening this link:\n${verificationUrl}\n\nThis link expires in 24 hours.`,
-    html: `<p>Hi ${escapeHtml(name)},</p><p>Verify your CampusNest account by clicking the link below:</p><p><a href="${escapeHtml(verificationUrl)}">Verify my email</a></p><p>This link expires in 24 hours.</p>`,
+    html: `<p>Hi ${name},</p><p>Verify your CampusNest account by clicking the link below:</p><p><a href="${verificationUrl}">Verify my email</a></p><p>This link expires in 24 hours.</p>`,
   });
 }
 
@@ -39,8 +32,8 @@ async function sendPasswordResetEmail(email, name, token) {
     to: email,
     subject: 'Reset your CampusNest password',
     text: `Hi ${name},\n\nReset your CampusNest password by opening this link:\n${resetUrl}\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.`,
-    html: `<p>Hi ${escapeHtml(name)},</p><p>Reset your CampusNest password by clicking the link below:</p><p><a href="${escapeHtml(resetUrl)}">Reset my password</a></p><p>This link expires in 30 minutes. If you did not request this, you can ignore this email.</p>`,
+    html: `<p>Hi ${name},</p><p>Reset your CampusNest password by clicking the link below:</p><p><a href="${resetUrl}">Reset my password</a></p><p>This link expires in 30 minutes. If you did not request this, you can ignore this email.</p>`,
   });
 }
 
-module.exports = { sendVerificationEmail, sendPasswordResetEmail, escapeHtml };
+module.exports = { sendVerificationEmail, sendPasswordResetEmail };

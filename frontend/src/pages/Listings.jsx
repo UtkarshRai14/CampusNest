@@ -140,7 +140,7 @@ function ListingCard({ item, index }) {
                   background: 'linear-gradient(135deg, #00C9B1, #00A896)',
                   WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
                 }}>
-                  ₹{item.price}
+                  {item.price === 1 ? 'Negotiable' : `₹${item.price}`}
                   {item.listing_type === 'rent' && <span style={{ fontSize: 11, WebkitTextFillColor: '#7A9BA8' }}>/mo</span>}
                   {item.listing_type === 'borrow' && <span style={{ fontSize: 11, WebkitTextFillColor: '#7A9BA8' }}>/day</span>}
                 </div>
@@ -197,7 +197,6 @@ export default function Listings() {
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [viewMode, setViewMode] = useState('grid')
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const [sortBy, setSortBy] = useState('newest')
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
@@ -324,15 +323,6 @@ export default function Listings() {
           ))}
         </div>
 
-        {/* The filter sidebar is hidden on small screens until this is pressed. */}
-        <button className="mobile-filter-toggle" onClick={() => setFiltersOpen(open => !open)} aria-expanded={filtersOpen}
-          style={{
-            padding: '10px 14px', borderRadius: 10, border: '1.5px solid #D0ECE8',
-            background: filtersOpen ? '#E8FBF8' : '#fff', color: '#00A896', fontWeight: 700, fontSize: 14, cursor: 'pointer',
-          }}>
-          ⚙️ Filters{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
-        </button>
-
         <div style={{ color: '#7A9BA8', fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' }}>
           {loading ? '...' : error ? '—' : `${total} listing${total !== 1 ? 's' : ''}`}
         </div>
@@ -361,7 +351,7 @@ export default function Listings() {
 
         <motion.aside
           initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
-          className={`listings-sidebar${filtersOpen ? ' open' : ''}`} style={{
+          className='listings-sidebar' style={{
             width: 230, flexShrink: 0, background: '#fff',
             borderRadius: 20, padding: 24,
             border: '1px solid #D0F5F0',
@@ -582,7 +572,7 @@ export default function Listings() {
                                   background: 'linear-gradient(135deg, #00C9B1, #00A896)',
                                   WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
                                 }}>
-                                  ₹{item.price}
+                                  {item.price === 1 ? 'Negotiable' : `₹${item.price}`}
                                 </div>
                                 <div style={{ fontSize: 12, color: '#A0BCBB', marginTop: 2 }}>View Details →</div>
                               </div>

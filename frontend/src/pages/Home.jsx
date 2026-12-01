@@ -322,7 +322,7 @@ export default function Home() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ color: '#7A9BA8', fontSize: 13 }}>{item.category}</span>
                           <span style={{ fontWeight: 900, fontSize: 18, background: 'linear-gradient(135deg, #00C9B1, #00A896)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                            ₹{item.price}
+                            {item.price === 1 ? 'Negotiable' : "₹" + item.price}
                           </span>
                         </div>
                       </div>
@@ -338,7 +338,7 @@ export default function Home() {
           <FadeIn delay={0.3}>
             <div style={{ textAlign: 'center', marginTop: 48 }}>
               <Link to={activeCategory === 'All' ? '/listings' : `/listings?category=${encodeURIComponent(activeCategory)}`} style={{ textDecoration: 'none', padding: '14px 36px', borderRadius: 12, background: 'linear-gradient(135deg, #00C9B1, #00A896)', color: '#fff', fontWeight: 700, fontSize: 16, boxShadow: '0 8px 25px rgba(0,201,177,0.35)' }}>
-                View All Listings →
+                View All {filtered.length} Listings →
               </Link>
             </div>
           </FadeIn>
@@ -380,9 +380,9 @@ export default function Home() {
         <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginBottom: 8 }}>🎓 CampusNest</div>
         <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 14 }}>Built with ❤️ for students</p>
         <div style={{ display: 'flex', gap: 24, justifyContent: 'center', marginTop: 20 }}>
-          {[['Home', '/'], ['Browse', '/listings'], ['Post Listing', '/post']].map(([label, to]) => (
-            <Link key={to} to={to} style={{ color: 'rgba(255,255,255,0.5)', textDecoration: 'none', fontSize: 14, fontWeight: 500 }}>
-              {label}
+          {['Home', 'Browse', 'Post Listing', 'Analytics'].map(link => (
+            <Link key={link} to={link === 'Home' ? '/' : link === 'Browse' ? '/listings' : link === 'Post Listing' ? '/post' : '/analytics'} style={{ color: 'rgba(255,255,255,0.5)', textDecoration: 'none', fontSize: 14, fontWeight: 500 }}>
+              {link}
             </Link>
           ))}
         </div>

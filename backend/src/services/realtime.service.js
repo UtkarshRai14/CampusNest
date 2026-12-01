@@ -33,8 +33,6 @@ function initRealtime(httpServer) {
   io.on('connection', (socket) => {
     socket.join(userRoom(socket.data.userId));
   });
-
-  return io;
 }
 
 async function getUnreadCount(userId) {
