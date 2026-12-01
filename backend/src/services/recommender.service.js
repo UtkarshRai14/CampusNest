@@ -38,20 +38,9 @@ function toRecommendationShape(listing, relevanceScore) {
   };
 }
 
-async function getPopularListings(limit = 6) {
-  const { rows } = await pool.query(
-    `SELECT * FROM listings WHERE is_active = TRUE AND availability_status = 'available'
-     ORDER BY created_at DESC LIMIT $1`,
-    [limit]
-  );
-  return rows.map((l) => toRecommendationShape(l, 1));
-}
-
 async function getRecommendations(userId, limit = 6) {
   const currentUser = await userModel.findById(userId);
-  if (!currentUser) {
-    return getPopularListings(limit);
-  }
+  if (!currentUser) return [];
 
   const sameDeptListings = await queryActiveListings({
     excludeSellerId: userId,
@@ -87,25 +76,9 @@ async function getRecommendations(userId, limit = 6) {
     .slice(0, limit)
     .map((entry) => entry.id);
 
-  const result = [];
-  for (const lid of sortedIds) {
-    const listing = byId.get(lid);
-    if (listing) {
-      result.push(toRecommendationShape(listing, scored.get(lid)));
-    }
-  }
-
-  if (result.length < limit) {
-    const popular = await getPopularListings(limit - result.length);
-    const existingIds = result.map((r) => r.id);
-    for (const p of popular) {
-      if (!existingIds.includes(p.id)) {
-        result.push(p);
-      }
-    }
-  }
-
-  return result.slice(0, limit);
+  // `allListings` already holds the most recent listings from other sellers, so there is no
+  // further fallback: anything else would be the user's own listings.
+  return sortedIds.map((id) => toRecommendationShape(byId.get(id), scored.get(id)));
 }
 
 module.exports = { getRecommendations };

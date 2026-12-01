@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import API from '../api/axios'
@@ -9,6 +9,9 @@ export default function VerifyEmail() {
   const [status, setStatus] = useState('loading')
   const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
+  // Verification links work once, so each token is submitted only once (StrictMode runs
+  // effects twice in development, and a second call would report the link as used).
+  const submittedToken = useRef(null)
 
   useEffect(() => {
     const token = searchParams.get('token')
@@ -17,6 +20,8 @@ export default function VerifyEmail() {
       setMessage('Check your inbox for the verification link. You can request a new link below.')
       return
     }
+    if (submittedToken.current === token) return
+    submittedToken.current = token
     API.get('/users/verify-email', { params: { token } })
       .then(res => { setStatus('success'); setMessage(res.data.message) })
       .catch(err => { setStatus('resend'); setMessage(err.response?.data?.detail || 'This verification link is invalid or expired.') })

@@ -9,6 +9,8 @@ import { CATEGORIES } from '../constants'
 const categories = CATEGORIES.map(c => c.name)
 const listingTypes = ['sell','rent','borrow','swap']
 const MAX_IMAGE_MB = 10
+// The server accepts only these formats (HEIC photos from phones are rejected).
+const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 export default function PostListing() {
   const navigate = useNavigate()
@@ -35,6 +37,7 @@ export default function PostListing() {
     const file = e.target.files[0]
     if (!file) return
     e.target.value = ''
+    if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) { toast.error('Use a JPEG, PNG or WebP photo'); return }
     if (file.size > MAX_IMAGE_MB * 1024 * 1024) { toast.error(`Image must be under ${MAX_IMAGE_MB}MB`); return }
     if (imagePreviewRef.current) URL.revokeObjectURL(imagePreviewRef.current)
     const previewUrl = URL.createObjectURL(file)
@@ -211,10 +214,10 @@ export default function PostListing() {
                     : <>
                         <div style={{ fontSize: 40, marginBottom: 8 }}>📸</div>
                         <p style={{ color: '#00A896', fontWeight: 600 }}>Click to upload photo</p>
-                        <p style={{ color: '#A0BCBB', fontSize: 13 }}>Images up to {MAX_IMAGE_MB}MB</p>
+                        <p style={{ color: '#A0BCBB', fontSize: 13 }}>JPEG, PNG or WebP up to {MAX_IMAGE_MB}MB</p>
                       </>
                   }
-                  <input type="file" accept="image/*" onChange={handleImage} style={{ display: 'none' }} />
+                  <input type="file" accept={ACCEPTED_IMAGE_TYPES.join(',')} onChange={handleImage} style={{ display: 'none' }} />
                 </label>
               </div>
 

@@ -4,9 +4,9 @@ const { getContext } = require('./context');
 const listingModel = require('../../models/listing.model');
 const chatHistoryModel = require('../../models/chatHistory.model');
 
-const ai = new GoogleGenAI({ apiKey: env.geminiApiKey });
+// Without an API key ARIA answers from the fallback replies and never calls Gemini.
+const ai = env.geminiApiKey ? new GoogleGenAI({ apiKey: env.geminiApiKey }) : null;
 
-const GEMINI_MODEL = 'gemini-3.7-flash';
 // Without a limit a slow or overloaded Gemini keeps the request open for minutes;
 // after this the user gets the fallback reply instead.
 const GEMINI_TIMEOUT_MS = 20000;
@@ -71,6 +71,7 @@ function getFallbackResponse(message) {
 // `user` is the logged-in user, or null for a guest. Only logged-in users get
 // conversation memory; guest messages are never stored.
 async function chatWithAria(message, user = null) {
+  if (!ai) return getFallbackResponse(message);
   try {
     const liveListings = await getLiveListingsSummary();
     const student = user ? `[Department: ${user.department}, Semester: ${user.semester}]\n` : '';
@@ -79,7 +80,7 @@ async function chatWithAria(message, user = null) {
     const history = user ? await loadHistory(user.id) : [];
 
     const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+      model: env.geminiModel,
       contents: [...history, { role: 'user', parts: [{ text: currentTurn }] }],
       config: {
         systemInstruction: getContext(),
