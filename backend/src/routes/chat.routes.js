@@ -9,5 +9,7 @@ const router = express.Router();
 router.post('/', authenticate, limits.aiIp, limits.aiUser, asyncHandler(chatController.chat));
 router.post('/guest', limits.guestAi, asyncHandler(chatController.chatGuest));
 router.delete('/history', authenticate, asyncHandler(chatController.clearHistory));
+router.post('/agent', authenticate, limits.aiIp, limits.aiUser, asyncHandler(chatController.chatAgent));
+router.post('/agent/search', authenticate, limits.aiIp, limits.aiUser, asyncHandler(chatController.chatAgentSearch));
 
 module.exports = router;

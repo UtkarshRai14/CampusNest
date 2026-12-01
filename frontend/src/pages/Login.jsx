@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
@@ -11,15 +11,31 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' })
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [needsVerification, setNeedsVerification] = useState(false)
+  const [savedEmails, setSavedEmails] = useState([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
   const { login } = useAuthStore()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    const emails = JSON.parse(localStorage.getItem('saved_emails') || '[]')
+    setSavedEmails(emails)
+
+    if (emails.length > 0) {
+      setForm(f => ({ ...f, email: emails[0] }))
+    }
+  }, [])
+
+  const saveEmail = (email) => {
+    const existing = JSON.parse(localStorage.getItem('saved_emails') || '[]')
+    const updated = [email, ...existing.filter(e => e !== email)].slice(0, 5)
+    localStorage.setItem('saved_emails', JSON.stringify(updated))
+    setSavedEmails(updated)
+  }
 
   const handleSubmit = async () => {
     if (!form.email) { toast.error('Enter your email'); return }
     if (!form.password) { toast.error('Enter your password'); return }
     setLoading(true)
-    setNeedsVerification(false)
     try {
       const res = await API.post('/users/login', {
         email: form.email.trim().toLowerCase(),
@@ -27,12 +43,11 @@ export default function Login() {
       })
       const { access_token, user } = res.data
       login(user, access_token)
+      saveEmail(form.email.trim().toLowerCase())
       toast.success('Welcome back, ' + user.name + '! 🎓')
       navigate('/')
     } catch (err) {
       const detail = err.response?.data?.detail
-      // 403: the password was right but the email address has not been verified yet.
-      if (err.response?.status === 403) setNeedsVerification(true)
       if (typeof detail === 'string') toast.error(detail)
       else if (err.message === 'Network Error') toast.error('Could not reach the server. Please try again in a minute.')
       else toast.error('Login failed')
@@ -59,22 +74,54 @@ export default function Login() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 18 }}>
 
-          <div>
-            <label htmlFor="login-email" style={{ fontSize: 13, fontWeight: 600, color: '#4A6572', display: 'block', marginBottom: 6 }}>Email Address</label>
-            <input id="login-email" type="email" autoComplete="email" placeholder="yourname@iiitsonepat.ac.in"
+          <div style={{ position: 'relative' }}>
+            <label style={{ fontSize: 13, fontWeight: 600, color: '#4A6572', display: 'block', marginBottom: 6 }}>Email Address</label>
+            <input type="email" placeholder="yourname@iiitsonepat.ac.in"
               value={form.email}
-              onChange={e => setForm({ ...form, email: e.target.value })}
-              onFocus={e => e.target.style.borderColor = '#00C9B1'}
-              onBlur={e => e.target.style.borderColor = '#D0ECE8'}
+              onChange={e => { setForm({ ...form, email: e.target.value }); setShowSuggestions(true) }}
+              onFocus={e => { setShowSuggestions(true); e.target.style.borderColor = '#00C9B1' }}
+              onBlur={e => { e.target.style.borderColor = '#D0ECE8'; setTimeout(() => setShowSuggestions(false), 150) }}
               onKeyDown={e => e.key === 'Enter' && handleSubmit()}
               style={inputStyle}
             />
+
+            {showSuggestions && savedEmails.length > 0 && (
+              <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
+                style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#fff', borderRadius: 12, border: '1.5px solid #D0ECE8', boxShadow: '0 8px 24px rgba(0,201,177,0.15)', zIndex: 100, overflow: 'hidden', marginTop: 4 }}>
+                <div style={{ padding: '8px 12px', borderBottom: '1px solid #E0F5F0', fontSize: 11, color: '#A0BCBB', fontWeight: 700, letterSpacing: 0.5 }}>
+                  🕐 RECENTLY USED
+                </div>
+                {savedEmails.map((email, i) => (
+                  <div key={i}
+                    onClick={() => { setForm(f => ({ ...f, email })); setShowSuggestions(false) }}
+                    style={{ padding: '12px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, transition: 'background 0.15s', borderBottom: i < savedEmails.length - 1 ? '1px solid #F0F8F6' : 'none' }}
+                    onMouseEnter={e => e.currentTarget.style.background = '#F8FFFE'}
+                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                  >
+                    <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg, #00C9B1, #00A896)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: 13, flexShrink: 0 }}>
+                      {email[0].toUpperCase()}
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: '#0D2B35' }}>{email}</div>
+                      <div style={{ fontSize: 11, color: '#A0BCBB' }}>Tap to fill</div>
+                    </div>
+                    <span style={{ marginLeft: 'auto', fontSize: 18, color: '#D0ECE8' }}>→</span>
+                  </div>
+                ))}
+                <div style={{ padding: '8px 16px', borderTop: '1px solid #E0F5F0' }}>
+                  <button onClick={() => { localStorage.removeItem('saved_emails'); setSavedEmails([]); setShowSuggestions(false) }}
+                    style={{ background: 'none', border: 'none', color: '#E05555', fontSize: 12, cursor: 'pointer', fontWeight: 600 }}>
+                    🗑️ Clear saved emails
+                  </button>
+                </div>
+              </motion.div>
+            )}
           </div>
 
           <div>
-            <label htmlFor="login-password" style={{ fontSize: 13, fontWeight: 600, color: '#4A6572', display: 'block', marginBottom: 6 }}>Password</label>
+            <label style={{ fontSize: 13, fontWeight: 600, color: '#4A6572', display: 'block', marginBottom: 6 }}>Password</label>
             <div style={{ position: 'relative' }}>
-              <input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="••••••••"
+              <input type={showPassword ? "text" : "password"} placeholder="••••••••"
                 value={form.password}
                 onChange={e => setForm({ ...form, password: e.target.value })}
                 onKeyDown={e => e.key === 'Enter' && handleSubmit()}
@@ -93,13 +140,6 @@ export default function Login() {
           <div style={{ textAlign: 'right', marginTop: -10 }}>
             <Link to="/forgot-password" style={{ color: '#00A896', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Forgot password?</Link>
           </div>
-
-          {needsVerification && (
-            <div role="alert" style={{ background: '#FFF8E8', border: '1px solid #F5DFA0', borderRadius: 10, padding: '12px 14px', fontSize: 13, color: '#8A5A00', lineHeight: 1.5 }}>
-              Your email address is not verified yet.{' '}
-              <Link to="/verify-email" style={{ color: '#00A896', fontWeight: 700 }}>Resend the verification email</Link>
-            </div>
-          )}
 
           <motion.button onClick={handleSubmit} disabled={loading}
             whileHover={{ scale: loading ? 1 : 1.02 }} whileTap={{ scale: loading ? 1 : 0.98 }}

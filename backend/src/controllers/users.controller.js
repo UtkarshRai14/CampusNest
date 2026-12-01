@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const userModel = require('../models/user.model');
 const authService = require('../services/auth.service');
-const emailService = require('../services/email.service');
+const { sendVerificationEmail, sendPasswordResetEmail } = require('../services/email.service');
 const HttpError = require('../utils/HttpError');
 const {
   isMissing, parseText, parseCollegeEmail, parsePassword, parseSemester, parseMobile,
@@ -11,9 +11,6 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
 const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
-// Every registration outcome returns this, so the response does not reveal whether an
-// email or enrollment number is already registered.
-const REGISTER_MESSAGE = 'Check your college email for a verification link. If you already have an account, sign in or request a new verification link.';
 
 function userResponseShape(user) {
   return {
@@ -36,19 +33,23 @@ function authResponse(user) {
   return { access_token: token, token_type: 'bearer', user: userResponseShape(user) };
 }
 
-// expiresAt is a UTC ISO string. The expiry columns are TIMESTAMP (no time zone) holding UTC;
-// a JS Date would be sent in the server's local offset, which PostgreSQL drops for this type.
-function createSingleUseToken(ttlMs) {
+function createVerificationToken() {
   const token = crypto.randomBytes(32).toString('hex');
   return {
     token,
     tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
-    expiresAt: new Date(Date.now() + ttlMs).toISOString(),
+    expiresAt: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
   };
 }
 
-const createVerificationToken = () => createSingleUseToken(VERIFICATION_TOKEN_TTL_MS);
-const createPasswordResetToken = () => createSingleUseToken(PASSWORD_RESET_TOKEN_TTL_MS);
+function createPasswordResetToken() {
+  const token = crypto.randomBytes(32).toString('hex');
+  return {
+    token,
+    tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+    expiresAt: new Date(Date.now() + PASSWORD_RESET_TOKEN_TTL_MS),
+  };
+}
 
 async function register(req, res) {
   const body = req.body || {};
@@ -62,8 +63,11 @@ async function register(req, res) {
   const enrollmentNo = parseText(body.enrollment_no, 'Enrollment number', { max: 50 });
   const phone = isMissing(body.phone) ? null : parseMobile(body.phone, 'Phone number');
 
-  if (await userModel.findByEmail(email) || await userModel.findByEnrollmentNo(enrollmentNo)) {
-    return res.json({ message: REGISTER_MESSAGE });
+  if (await userModel.findByEmail(email)) {
+    return res.json({ message: 'If the details can be registered, verification instructions will be sent.' });
+  }
+  if (await userModel.findByEnrollmentNo(enrollmentNo)) {
+    return res.json({ message: 'If the details can be registered, verification instructions will be sent.' });
   }
 
   const verification = createVerificationToken();
@@ -75,19 +79,21 @@ async function register(req, res) {
       emailVerificationExpiresAt: verification.expiresAt,
     });
   } catch (error) {
-    if (error.code === '23505') return res.json({ message: REGISTER_MESSAGE });
+    if (error.code === '23505') {
+      return res.json({ message: 'If the details can be registered, verification instructions will be sent.' });
+    }
     throw error;
   }
 
   try {
-    await emailService.sendVerificationEmail(email, name, verification.token);
+    await sendVerificationEmail(email, name, verification.token);
   } catch (error) {
     await userModel.deleteById(newUser.id);
     console.error('[email] Initial verification delivery failed:', error.code || error.name || 'delivery error');
     throw new HttpError(503, 'Could not send the verification email. Please try again later.');
   }
 
-  return res.json({ message: REGISTER_MESSAGE });
+  return res.json({ message: 'Account created. Check your email to verify your account.' });
 }
 
 async function login(req, res) {
@@ -97,13 +103,11 @@ async function login(req, res) {
   }
 
   const user = await userModel.findByEmail(String(email).trim().toLowerCase());
-  const passwordMatches = await authService.verifyPassword(password, user ? user.password : await authService.getDummyHash());
-  if (!user || !passwordMatches) {
+  if (!user || !(await authService.verifyPassword(password, user.password))) {
     throw new HttpError(401, 'Invalid email or password');
   }
-  // The caller has proved they know the password, so saying why sign-in is blocked is safe.
   if (!user.email_verified) {
-    throw new HttpError(403, 'Verify your email before signing in. Check your inbox or request a new verification link.');
+    throw new HttpError(401, 'Invalid email or password');
   }
   return res.json(authResponse(user));
 }
@@ -131,7 +135,7 @@ async function resendVerification(req, res) {
   const verification = createVerificationToken();
   try {
     await userModel.resendVerification(user.id, verification.tokenHash, verification.expiresAt,
-      (lockedUser) => emailService.sendVerificationEmail(lockedUser.email, lockedUser.name, verification.token));
+      (lockedUser) => sendVerificationEmail(lockedUser.email, lockedUser.name, verification.token));
   } catch (error) {
     if (!error.deliveryFailure) throw error;
     console.error('[email] Verification resend failed:', error.code || error.name || 'delivery error');
@@ -145,7 +149,7 @@ async function forgotPassword(req, res) {
   const reset = createPasswordResetToken();
   try {
     await userModel.requestPasswordReset(email, reset.tokenHash, reset.expiresAt,
-      (user) => emailService.sendPasswordResetEmail(user.email, user.name, reset.token));
+      (user) => sendPasswordResetEmail(user.email, user.name, reset.token));
   } catch (error) {
     if (!error.deliveryFailure) throw error;
     // Keep the public response identical for known and unknown addresses. The DB

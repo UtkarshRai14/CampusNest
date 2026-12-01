@@ -118,9 +118,6 @@ export default function ListingDetail() {
   const tc = typeColors[listing.listing_type] || typeColors.sell
   const isOwner = user?.id === listing.seller_id
   const templates = quickMessages[listing.listing_type] || quickMessages.sell
-  // Contact fields are present only when the seller opted in to sharing them.
-  const sharesContact = Boolean(listing.seller_email || listing.seller_whatsapp)
-  const showMessageBox = !showContact || (isAuthenticated && !sharesContact)
 
   return (
     <div style={{ minHeight: '100vh', background: '#F5FFFE', padding: isMobile ? '16px' : '32px 24px' }}>
@@ -181,7 +178,7 @@ export default function ListingDetail() {
               </div>
               <h1 style={{ fontSize: 20, fontWeight: 900, color: '#0D2B35', marginBottom: 12, lineHeight: 1.3 }}>{listing.title}</h1>
               <div style={{ fontSize: 34, fontWeight: 900, marginBottom: 20, background: 'linear-gradient(135deg, #00C9B1, #00A8E8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                ₹{listing.price}
+                {listing.price === 1 ? 'Negotiable' : `₹${listing.price}`}
                 {listing.listing_type === 'rent' && <span style={{ fontSize: 13, WebkitTextFillColor: '#7A9BA8' }}>/month</span>}
                 {listing.listing_type === 'borrow' && <span style={{ fontSize: 13, WebkitTextFillColor: '#7A9BA8' }}>/day</span>}
               </div>
@@ -215,17 +212,11 @@ export default function ListingDetail() {
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
                     style={{ marginTop: 16, padding: 16, background: '#F8FFFE', borderRadius: 12, border: '1px solid #D0F5F0' }}>
                     <p style={{ fontSize: 13, color: '#4A6572', marginBottom: 8, fontWeight: 600 }}>📧 Contact Seller Directly:</p>
-                    {!isAuthenticated ? (
-                      <p style={{ fontSize: 13, color: '#CC8800', fontWeight: 600 }}>
-                        <Link to="/login" style={{ color: '#00A896' }}>Login</Link> to see the seller's contact details
-                      </p>
-                    ) : sharesContact ? (
+                    {isAuthenticated && listing.seller_email ? (
                       <>
-                        {listing.seller_email && (
-                          <a href={`mailto:${listing.seller_email}`} style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#00A896', fontWeight: 700, fontSize: 14, textDecoration: 'none', marginBottom: 8 }}>
-                            ✉️ {listing.seller_email}
-                          </a>
-                        )}
+                        <a href={`mailto:${listing.seller_email}`} style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#00A896', fontWeight: 700, fontSize: 14, textDecoration: 'none', marginBottom: 8 }}>
+                          ✉️ {listing.seller_email}
+                        </a>
                         {listing.seller_whatsapp && (
                           <a href={`https://wa.me/91${listing.seller_whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"
                             style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#00A896', fontWeight: 700, fontSize: 14, textDecoration: 'none', marginBottom: 8 }}>
@@ -235,8 +226,8 @@ export default function ListingDetail() {
                         <p style={{ fontSize: 12, color: '#A0BCBB' }}>Mention the listing title when you contact them</p>
                       </>
                     ) : (
-                      <p style={{ fontSize: 13, color: '#4A6572' }}>
-                        This seller keeps their contact details private. Send them a message below instead.
+                      <p style={{ fontSize: 13, color: '#CC8800', fontWeight: 600 }}>
+                        <Link to="/login" style={{ color: '#00A896' }}>Login</Link> to see the seller's contact details
                       </p>
                     )}
                   </motion.div>
@@ -297,7 +288,7 @@ export default function ListingDetail() {
                   </div>
                 </div>
 
-                {showMessageBox && (
+                {!showContact && (
                   <>
                     {!isAuthenticated && (
                       <div style={{ background: '#FFF8E8', borderRadius: 10, padding: 12, marginBottom: 12, border: '1px solid #F5DFA0' }}>

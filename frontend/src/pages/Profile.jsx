@@ -64,7 +64,7 @@ export default function Profile() {
     } catch (err) { toast.error(err.response?.data?.detail || 'Failed to update availability') }
   }
 
-  const saveContactSettings = async () => {
+  const saveWhatsApp = async () => {
     const value = whatsapp.trim()
     if (shareWhatsapp && !value) { toast.error('Add a WhatsApp number before sharing it'); return }
     setSavingWA(true)
@@ -75,7 +75,7 @@ export default function Profile() {
         share_whatsapp: shareWhatsapp,
       })
       updateUser(res.data.user)
-      toast.success('Contact settings saved')
+      toast.success(value ? 'WhatsApp saved!' : 'WhatsApp removed')
     } catch (err) { toast.error(err.response?.data?.detail || 'Failed to save') }
     finally { setSavingWA(false) }
   }
@@ -157,15 +157,19 @@ export default function Profile() {
             </div>
           </div>
           <div style={{ marginTop: 24, paddingTop: 24, borderTop: '1px solid #E0F5F0' }}>
-            <p style={{ fontSize: 14, fontWeight: 700, color: '#0D2B35', marginBottom: 4 }}>📱 Contact settings</p>
-            <p style={{ fontSize: 12, color: '#7A9BA8', marginBottom: 12 }}>Contact details stay private unless you choose to share them. Clear the number and save to remove it.</p>
-            <div style={{ maxWidth: 400 }}>
-              <input type="tel" aria-label="WhatsApp number" placeholder="WhatsApp number, e.g. 9876543210" value={whatsapp}
+            <p style={{ fontSize: 14, fontWeight: 700, color: '#0D2B35', marginBottom: 4 }}>📱 Your WhatsApp number</p>
+              <p style={{ fontSize: 12, color: '#7A9BA8', marginBottom: 12 }}>Contact details stay private unless you choose to share them. Clear the number and save to remove it.</p>
+            <div style={{ display: 'flex', gap: 10, maxWidth: 400 }}>
+              <input type="tel" placeholder="e.g. 9876543210" value={whatsapp}
                 onChange={e => setWhatsapp(e.target.value)}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1.5px solid #D0ECE8', outline: 'none', fontSize: 14, color: '#0D2B35', background: '#F8FFFE', boxSizing: 'border-box' }}
+                style={{ flex: 1, padding: '10px 14px', borderRadius: 10, border: '1.5px solid #D0ECE8', outline: 'none', fontSize: 14, color: '#0D2B35', background: '#F8FFFE' }}
                 onFocus={e => e.target.style.borderColor = '#25D366'}
                 onBlur={e => e.target.style.borderColor = '#D0ECE8'}
               />
+              <button onClick={saveWhatsApp} disabled={savingWA}
+                style={{ padding: '10px 20px', borderRadius: 10, border: 'none', background: '#25D366', color: '#fff', fontWeight: 700, cursor: savingWA ? 'not-allowed' : 'pointer', fontSize: 14 }}>
+                {savingWA ? '...' : 'Save 📱'}
+              </button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 9, color: '#4A6572', fontSize: 13 }}>
@@ -176,16 +180,13 @@ export default function Profile() {
                 <input type="checkbox" checked={shareWhatsapp} onChange={e => setShareWhatsapp(e.target.checked)} />
                 Share my WhatsApp on my listings and in first replies
               </label>
+              <p style={{ fontSize: 11, color: '#7A9BA8' }}>Save to apply contact preferences to existing listings and conversations.</p>
             </div>
-            <button onClick={saveContactSettings} disabled={savingWA}
-              style={{ marginTop: 14, padding: '10px 20px', borderRadius: 10, border: 'none', background: '#25D366', color: '#fff', fontWeight: 700, cursor: savingWA ? 'not-allowed' : 'pointer', fontSize: 14 }}>
-              {savingWA ? 'Saving…' : 'Save contact settings'}
-            </button>
           </div>
         </motion.div>
 
         <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: '#fff', borderRadius: 12, padding: 6, border: '1px solid #D0F5F0', width: 'fit-content' }}>
-          {[['listings', '📦 My Listings'], ['recommendations', '✨ Recommendations']].map(([key, label]) => (
+          {[['listings', '📦 My Listings'], ['recommendations', '✨ Recommendations'], ['stats', '📊 Stats']].map(([key, label]) => (
             <button key={key} onClick={() => setActiveTab(key)} style={{ padding: '8px 22px', borderRadius: 8, border: 'none', cursor: 'pointer', background: activeTab === key ? 'linear-gradient(135deg, #00C9B1, #00A896)' : 'transparent', color: activeTab === key ? '#fff' : '#4A6572', fontWeight: 600, fontSize: 14 }}>
               {label}
             </button>
@@ -331,6 +332,24 @@ export default function Profile() {
                 </div>
               )}
             </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'stats' && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px,1fr))', gap: 20 }}>
+            {[
+              { icon: '📦', label: 'Total Listings', value: myListings.length },
+              { icon: '💰', label: 'For Sale', value: myListings.filter(l => l.listing_type === 'sell').length },
+              { icon: '🔑', label: 'For Rent', value: myListings.filter(l => l.listing_type === 'rent').length },
+              { icon: '🤝', label: 'To Borrow', value: myListings.filter(l => l.listing_type === 'borrow').length },
+            ].map(s => (
+              <div key={s.label} style={{ background: '#fff', borderRadius: 18, padding: 28, border: '1px solid #D0F5F0', textAlign: 'center' }}>
+                <div style={{ fontSize: 32, marginBottom: 12 }}>{s.icon}</div>
+                <div style={{ fontSize: 36, fontWeight: 900, background: 'linear-gradient(135deg, #00C9B1, #00A8E8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>{s.value}</div>
+                <div style={{ color: '#7A9BA8', fontSize: 14, marginTop: 4 }}>{s.label}</div>
+              </div>
+            ))}
           </motion.div>
         )}
       </div>
