@@ -1,7 +1,9 @@
 const pool = require('./pool');
 
-// Schema is created with CREATE TABLE IF NOT EXISTS and evolved with idempotent
-// ALTER statements, so it is safe to run on every startup (fresh or existing DB).
+// The baseline schema (migration 0000). It uses CREATE TABLE IF NOT EXISTS and idempotent
+// ALTER statements so it also brings older databases up to the baseline. Later schema changes
+// go in numbered files in migrations/, applied by src/db/migrate.js.
+// chat_history belonged to a removed chatbot feature; the table is kept so no data is dropped.
 async function initDb(db = pool) {
   await db.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -108,7 +110,6 @@ async function initDb(db = pool) {
     );
   `);
 
-  console.log('[db] Schema is up to date.');
 }
 
 module.exports = { initDb };

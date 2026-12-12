@@ -1,5 +1,4 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { useState, useEffect } from 'react'
 import useAuthStore from '../store/authStore'
 import Logo from './Logo'
@@ -39,11 +38,8 @@ export default function Navbar() {
   const navLinks = [
     { to: '/', label: 'Home' },
     { to: '/listings', label: 'Browse' },
-    { to: '/messages', label: 'Messages', badge: unreadCount },
-    ...(user?.is_admin ? [
-      { to: '/analytics', label: 'Analytics' },
-      { to: '/admin', label: 'Admin' },
-    ] : []),
+    ...(isAuthenticated ? [{ to: '/messages', label: 'Messages', badge: unreadCount }] : []),
+    ...(user?.is_admin ? [{ to: '/admin', label: 'Admin' }] : []),
   ]
 
   const linkStyle = (path) => ({
@@ -62,8 +58,7 @@ export default function Navbar() {
 
   return (
     <>
-      <motion.nav
-        initial={{ y: -70 }} animate={{ y: 0 }} transition={{ duration: 0.5 }}
+      <nav
         style={{
           background: 'rgba(255,255,255,0.97)', backdropFilter: 'blur(20px)',
           borderBottom: '1px solid #D0F5F0', position: 'sticky', top: 0, zIndex: 1000,
@@ -91,7 +86,7 @@ export default function Navbar() {
             </Link>
           ))}
           <Link to="/post" style={{ padding: '8px 20px', borderRadius: 8, textDecoration: 'none', border: '1.5px solid #00C9B1', color: '#00A896', fontWeight: 600, fontSize: 15, marginLeft: 8 }}>
-            + List Item
+            + Sell
           </Link>
           {isAuthenticated ? (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 8 }}>
@@ -110,12 +105,12 @@ export default function Navbar() {
           )}
         </div>
 
-        <button className="hamburger" onClick={() => setMenuOpen(!menuOpen)}>
+        <button className="hamburger" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
           <span style={{ display: 'block', width: 24, height: 2, background: '#0D2B35', borderRadius: 2, transition: 'all 0.3s', transform: menuOpen ? 'rotate(45deg) translate(5px, 5px)' : 'none' }} />
           <span style={{ display: 'block', width: 24, height: 2, background: '#0D2B35', borderRadius: 2, transition: 'all 0.3s', opacity: menuOpen ? 0 : 1 }} />
           <span style={{ display: 'block', width: 24, height: 2, background: '#0D2B35', borderRadius: 2, transition: 'all 0.3s', transform: menuOpen ? 'rotate(-45deg) translate(5px, -5px)' : 'none' }} />
         </button>
-      </motion.nav>
+      </nav>
 
       <div className={`mobile-menu ${menuOpen ? 'open' : ''}`}>
         {navLinks.map(link => (
@@ -125,7 +120,7 @@ export default function Navbar() {
           </Link>
         ))}
         <Link to="/post" style={{ padding: '14px 16px', borderRadius: 10, textDecoration: 'none', color: '#00A896', fontWeight: 700, fontSize: 16, border: '1.5px solid #00C9B1', textAlign: 'center', marginTop: 8 }}>
-          + List Item
+          + Sell
         </Link>
         {isAuthenticated ? (
           <>

@@ -5,7 +5,7 @@ const jwtAlgorithms = new Set(['HS256', 'HS384', 'HS512']);
 const jwtAlgorithm = process.env.ALGORITHM || 'HS256';
 const configuredExpiry = process.env.ACCESS_TOKEN_EXPIRE_MINUTES;
 const defaultExpiry = nodeEnv === 'production' ? 60 : 10080;
-const accessTokenExpireMinutes = configuredExpiry === undefined
+const accessTokenExpireMinutes = configuredExpiry === undefined || configuredExpiry === ''
   ? defaultExpiry
   : Number(configuredExpiry);
 const suppliedSecret = process.env.SECRET_KEY || '';
@@ -28,6 +28,19 @@ if (!suppliedSecret && !['development', 'test'].includes(nodeEnv)) {
   throw new Error('SECRET_KEY must be configured outside development and test environments.');
 }
 
+// Express "trust proxy". Hosting platforms such as Render put a proxy in front of the API,
+// so without this every visitor shares the proxy's IP and one rate-limit bucket.
+// TRUSTED_PROXY_CIDRS (known proxy ranges) takes precedence over TRUST_PROXY_HOPS (a count).
+// In production the hop count defaults to 1; elsewhere forwarded headers are ignored.
+const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS || '').split(',').map((value) => value.trim()).filter(Boolean);
+const configuredHops = process.env.TRUST_PROXY_HOPS;
+const trustProxyHops = configuredHops === undefined || configuredHops === ''
+  ? (nodeEnv === 'production' ? 1 : 0)
+  : Number(configuredHops);
+if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 10) {
+  throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10.');
+}
+
 const env = {
   port: parseInt(process.env.PORT || '8000', 10),
   // Comma-separated, so the deployed frontend and local development can both be allowed.
@@ -38,6 +51,7 @@ const env = {
 
   databaseUrl: process.env.DATABASE_URL || '',
   appUrl: (process.env.APP_URL || process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, ''),
+  // The mixed-case names are accepted too, as some deployments were configured with them.
   smtpHost: process.env.SMTP_HOST || process.env.SMTP_Host || '',
   smtpPort: parseInt(process.env.SMTP_PORT || process.env.SMTP_Port || '587', 10),
   smtpUser: process.env.SMTP_USER || process.env.SMTP_User || '',
@@ -48,9 +62,7 @@ const env = {
   jwtSecret: suppliedSecret || developmentSecret,
   jwtAlgorithm,
   accessTokenExpireMinutes,
-  trustedProxyCidrs: (process.env.TRUSTED_PROXY_CIDRS || '').split(',').map((value) => value.trim()).filter(Boolean),
-
-  geminiApiKey: process.env.GEMINI_API_KEY || '',
+  trustProxy: trustedProxyCidrs.length ? trustedProxyCidrs : (trustProxyHops || false),
 
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',

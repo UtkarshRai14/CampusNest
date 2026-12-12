@@ -61,7 +61,7 @@ async function findMany(filters) {
   const sortSql = getListingSortSql(sort);
   if (!sortSql) throw new Error('Unsupported listing sort option');
 
-  const clauses = ["l.is_active = TRUE", "l.availability_status = 'available'"]
+  const clauses = ["l.is_active = TRUE", "l.availability_status = 'available'"];
   const values = [];
   let i = 1;
 
@@ -135,77 +135,12 @@ async function hardDelete(id) {
   });
 }
 
-async function countAll() {
-  const { rows } = await pool.query("SELECT COUNT(*)::int AS count FROM listings WHERE is_active = TRUE AND availability_status = 'available'");
-  return rows[0].count;
-}
-
-async function countDistinctCategories() {
-  const { rows } = await pool.query(
-    "SELECT COUNT(DISTINCT category)::int AS count FROM listings WHERE is_active = TRUE AND availability_status = 'available'"
-  );
-  return rows[0].count;
-}
-
-async function averagePrice() {
-  const { rows } = await pool.query(
-    "SELECT COALESCE(AVG(price), 0) AS avg FROM listings WHERE is_active = TRUE AND availability_status = 'available'"
-  );
-  return parseFloat(rows[0].avg);
-}
-
-async function countByCategory() {
-  const { rows } = await pool.query(
-    `SELECT category, COUNT(*)::int AS count
-     FROM listings WHERE is_active = TRUE AND availability_status = 'available'
-     GROUP BY category ORDER BY count DESC`
-  );
-  return rows;
-}
-
 async function updateAvailabilityStatus(id, availabilityStatus) {
   await pool.query(
     'UPDATE listings SET availability_status = $1 WHERE id = $2',
     [availabilityStatus, id]
   );
   return findByIdAny(id);
-}
-
-async function findForAria(limit = 20) {
-  const { rows } = await pool.query(
-    `SELECT id, title, category, listing_type, price, condition, created_at
-     FROM listings
-     WHERE is_active = TRUE AND availability_status = 'available'
-     ORDER BY created_at DESC, id DESC LIMIT $1`,
-    [limit]
-  );
-  return rows;
-}
-
-async function findAssistantMatches({ category, maxPrice, minCondition, useCategory = true, useCondition = true, limit = 5 }) {
-  const clauses = ["is_active = TRUE", "availability_status = 'available'"];
-  const values = [];
-  if (useCategory && category && category !== 'Other') {
-    values.push(category);
-    clauses.push(`category = $${values.length}`);
-  }
-  if (maxPrice !== null && maxPrice !== undefined) {
-    values.push(maxPrice);
-    clauses.push(`price <= $${values.length}`);
-  }
-  if (useCondition && minCondition > 1) {
-    values.push(minCondition);
-    clauses.push(`condition >= $${values.length}`);
-  }
-  values.push(limit);
-  const order = useCondition ? 'condition DESC, created_at DESC, id DESC' : 'created_at DESC, id DESC';
-  const { rows } = await pool.query(
-    `SELECT id, title, price, category, condition, listing_type, image_url, created_at
-     FROM listings WHERE ${clauses.join(' AND ')}
-     ORDER BY ${order} LIMIT $${values.length}`,
-    values
-  );
-  return rows;
 }
 
 async function findAllActiveForAdmin({ offset = 0, limit = 50, search = '' } = {}) {
@@ -237,11 +172,5 @@ module.exports = {
   updateAvailabilityStatus,
   softDelete,
   hardDelete,
-  countAll,
-  countDistinctCategories,
-  averagePrice,
-  countByCategory,
-  findForAria,
-  findAssistantMatches,
   findAllActiveForAdmin,
 };
