@@ -23,11 +23,12 @@ function messageToDict(msg) {
   };
 }
 
+// Only the contact details the seller has chosen to share are included.
 function buildAutoReply(buyer, seller, listing) {
   let text = `Hi ${buyer.name}! 👋 Thanks for your interest in "${listing.title}".\n\n`;
-  text += `📧 Email: ${seller.email}\n`;
-  if (seller.whatsapp) text += `📱 WhatsApp: +91 ${seller.whatsapp}\n`;
-  text += '\nFeel free to ask anything! 🙏\n(This is an automatic reply.)';
+  if (seller.share_email) text += `📧 Email: ${seller.email}\n`;
+  if (seller.share_whatsapp && seller.whatsapp) text += `📱 WhatsApp: +91 ${seller.whatsapp}\n`;
+  text += '\nI will reply here soon. 🙏\n(This is an automatic reply.)';
   return text;
 }
 
@@ -74,13 +75,8 @@ async function sendMessage(req, res) {
 
   if (isFirstContact) {
     const seller = await userModel.findById(receiverId);
-    const privateAwareSeller = {
-      ...seller,
-      email: seller.share_email ? seller.email : '(not shared)',
-      whatsapp: seller.share_whatsapp ? seller.whatsapp : null,
-    };
     const autoReply = await messageModel.create({
-      content: buildAutoReply(req.user, privateAwareSeller, listing),
+      content: buildAutoReply(req.user, seller, listing),
       senderId: receiverId,
       listingId,
       receiverId: req.user.id,
@@ -161,4 +157,5 @@ module.exports = {
   getMessages,
   markConversationRead,
   deleteConversation,
+  buildAutoReply,
 };

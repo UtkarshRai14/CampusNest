@@ -4,7 +4,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const env = require('./config/env');
 const pool = require('./db/pool');
-const { initDb } = require('./db/init');
+const { runMigrations } = require('./db/migrate');
 const { initRealtime } = require('./services/realtime.service');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler.middleware');
 const limits = require('./middleware/rateLimit.middleware');
@@ -12,14 +12,14 @@ const limits = require('./middleware/rateLimit.middleware');
 const usersRoutes = require('./routes/users.routes');
 const listingsRoutes = require('./routes/listings.routes');
 const categoriesRoutes = require('./routes/categories.routes');
-const chatRoutes = require('./routes/chat.routes');
 const messagesRoutes = require('./routes/messages.routes');
-const analyticsRoutes = require('./routes/analytics.routes');
 const adminRoutes = require('./routes/admin.routes');
 
 const app = express();
 
-app.set('trust proxy', env.trustedProxyCidrs.length ? env.trustedProxyCidrs : false);
+// Behind a hosting proxy every request comes from the proxy's address; trusting the right
+// number of hops lets rate limits count each visitor separately (see config/env.js).
+app.set('trust proxy', env.trustProxy);
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
@@ -33,10 +33,7 @@ app.use(cors({
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/', (req, res) => {
-  res.json({
-    message: 'Welcome to CampusNest API',
-    version: '1.0.0',
-  });
+  res.json({ message: 'Welcome to CampusNest API', version: '1.0.0' });
 });
 
 app.get('/health/live', (req, res) => {
@@ -53,7 +50,7 @@ async function readiness(req, res) {
 }
 
 app.get('/health/ready', readiness);
-// Render uses this path as its readiness check; keep the existing endpoint.
+// Render's health check and the frontend's wake-up check use this path.
 app.get('/health', readiness);
 
 app.use(limits.api);
@@ -61,9 +58,7 @@ app.use(limits.api);
 app.use('/users', usersRoutes);
 app.use('/listings', listingsRoutes);
 app.use('/categories', categoriesRoutes);
-app.use('/chat', chatRoutes);
 app.use('/messages', messagesRoutes);
-app.use('/analytics', analyticsRoutes);
 app.use('/admin', adminRoutes);
 
 app.use(notFoundHandler);
@@ -71,19 +66,31 @@ app.use(errorHandler);
 
 async function start() {
   try {
-    await initDb();
+    await runMigrations();
   } catch (err) {
-    console.error('[startup] Failed to initialize database schema:', err.message);
+    console.error('[startup] Database migration failed:', err.message);
     process.exit(1);
   }
 
   // Socket.IO shares the API's port for live messaging.
   const server = http.createServer(app);
-  initRealtime(server);
+  const io = initRealtime(server);
 
   server.listen(env.port, () => {
-    console.log(`CampusNest API (Express) listening on port ${env.port}`);
+    console.log(`CampusNest API listening on port ${env.port}`);
   });
+
+  // Hosts send SIGTERM before replacing the process on a deploy. Stop accepting connections,
+  // let in-flight requests finish, then release the database pool.
+  const shutdown = (signal) => {
+    console.log(`[shutdown] ${signal} received; closing connections.`);
+    setTimeout(() => process.exit(1), 10000).unref();
+    io.close(() => {
+      pool.end().finally(() => process.exit(0));
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 if (require.main === module) start();

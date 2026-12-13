@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { API_URL, SLOW_REQUEST_EVENT } from '../api/axios'
 
 // The backend runs on a free hosting plan that puts it to sleep after about 15 minutes
@@ -141,53 +140,42 @@ export default function ServerStatusBanner() {
   const message = MESSAGES[status]
   const visible = Boolean(message) && !dismissed
 
+  if (!visible) return null
+
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          key="server-status"
-          role="status"
-          aria-live="polite"
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -12 }}
-          transition={{ duration: 0.25 }}
-          style={{
-            position: 'fixed', top: 80, left: 12, right: 12, zIndex: 998,
-            maxWidth: 560, margin: '0 auto',
-            background: status === 'ready' ? '#F0FFF8' : '#FFFDF5',
-            border: `1px solid ${status === 'ready' ? '#B2EFD8' : '#F5E3B0'}`,
-            borderRadius: 14, padding: '14px 44px 14px 16px',
-            boxShadow: '0 8px 30px rgba(13,43,53,0.12)',
-            display: 'flex', gap: 12, alignItems: 'flex-start',
-          }}
-        >
-          <span style={{ fontSize: 22, lineHeight: 1.2 }} aria-hidden="true">{message.icon}</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 14, color: '#0D2B35', marginBottom: 3 }}>{message.title}</div>
-            <div style={{ fontSize: 13, color: '#4A6572', lineHeight: 1.5 }}>{message.text}</div>
-            {status === 'waking' && (
-              <div style={{ marginTop: 10, height: 4, borderRadius: 4, background: '#F5E9C8', overflow: 'hidden' }}>
-                <motion.div
-                  initial={{ width: '0%' }}
-                  animate={{ width: '95%' }}
-                  transition={{ duration: 60, ease: 'easeOut' }}
-                  style={{ height: '100%', borderRadius: 4, background: 'linear-gradient(90deg, #00C9B1, #00A896)' }}
-                />
-              </div>
-            )}
+    <div
+      role="status"
+      aria-live="polite"
+      className="server-status"
+      style={{
+        position: 'fixed', top: 80, left: 12, right: 12, zIndex: 998,
+        maxWidth: 560, margin: '0 auto',
+        background: status === 'ready' ? '#F0FFF8' : '#FFFDF5',
+        border: `1px solid ${status === 'ready' ? '#B2EFD8' : '#F5E3B0'}`,
+        borderRadius: 14, padding: '14px 44px 14px 16px',
+        boxShadow: '0 8px 30px rgba(13,43,53,0.12)',
+        display: 'flex', gap: 12, alignItems: 'flex-start',
+      }}
+    >
+      <span style={{ fontSize: 22, lineHeight: 1.2 }} aria-hidden="true">{message.icon}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 800, fontSize: 14, color: '#0D2B35', marginBottom: 3 }}>{message.title}</div>
+        <div style={{ fontSize: 13, color: '#4A6572', lineHeight: 1.5 }}>{message.text}</div>
+        {status === 'waking' && (
+          <div style={{ marginTop: 10, height: 4, borderRadius: 4, background: '#F5E9C8', overflow: 'hidden' }}>
+            <div className="wake-progress" style={{ height: '100%', borderRadius: 4, background: '#00A896' }} />
           </div>
-          <button
-            onClick={() => setDismissed(true)}
-            aria-label="Dismiss"
-            style={{
-              position: 'absolute', top: 8, right: 8, width: 28, height: 28,
-              border: 'none', background: 'transparent', cursor: 'pointer',
-              color: '#7A9BA8', fontSize: 18, lineHeight: 1, borderRadius: 8,
-            }}
-          >×</button>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        )}
+      </div>
+      <button
+        onClick={() => setDismissed(true)}
+        aria-label="Dismiss"
+        style={{
+          position: 'absolute', top: 8, right: 8, width: 28, height: 28,
+          border: 'none', background: 'transparent', cursor: 'pointer',
+          color: '#7A9BA8', fontSize: 18, lineHeight: 1, borderRadius: 8,
+        }}
+      >×</button>
+    </div>
   )
 }

@@ -1,55 +1,70 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import API from '../api/axios'
+import { errorMessage } from '../constants'
+import { AuthCard, authInput, primaryAuthButton } from '../components/AuthCard'
+
+// A verification token works once. React may run the effect twice in development, so each
+// token's request is shared instead of being sent again (a repeat would report "invalid").
+const verificationRequests = new Map()
+function verifyToken(token) {
+  if (!verificationRequests.has(token)) {
+    verificationRequests.set(token, API.get('/users/verify-email', { params: { token } }))
+  }
+  return verificationRequests.get(token)
+}
 
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams()
-  const [email, setEmail] = useState('')
-  const [status, setStatus] = useState('loading')
-  const [message, setMessage] = useState('')
+  const location = useLocation()
+  const token = searchParams.get('token')
+  const [status, setStatus] = useState(token ? 'loading' : 'resend')
+  const [message, setMessage] = useState(token ? 'Verifying your email…' : 'We sent a verification link to your college email. Open it to activate your account.')
+  const [email, setEmail] = useState(location.state?.email || '')
   const [sending, setSending] = useState(false)
 
   useEffect(() => {
-    const token = searchParams.get('token')
-    if (!token) {
-      setStatus('resend')
-      setMessage('Check your inbox for the verification link. You can request a new link below.')
-      return
-    }
-    API.get('/users/verify-email', { params: { token } })
-      .then(res => { setStatus('success'); setMessage(res.data.message) })
-      .catch(err => { setStatus('resend'); setMessage(err.response?.data?.detail || 'This verification link is invalid or expired.') })
-  }, [searchParams])
+    if (!token) return
+    let active = true
+    verifyToken(token)
+      .then(res => { if (active) { setStatus('success'); setMessage(res.data.message) } })
+      .catch(err => { if (active) { setStatus('resend'); setMessage(errorMessage(err, 'This verification link is invalid or has expired.')) } })
+    return () => { active = false }
+  }, [token])
 
-  const resend = async () => {
+  const resend = async (e) => {
+    e.preventDefault()
     if (!email.trim()) { toast.error('Enter your college email'); return }
     setSending(true)
     try {
       const res = await API.post('/users/resend-verification', { email: email.trim().toLowerCase() })
       toast.success(res.data.message)
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Could not resend the verification email')
-    } finally { setSending(false) }
+      toast.error(errorMessage(err, 'Could not resend the verification email'))
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
-    <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'linear-gradient(160deg, #FFFFFF 0%, #E8FDFB 100%)' }}>
-      <div style={{ background: '#fff', border: '1px solid #D0F5F0', borderRadius: 24, padding: 40, width: '100%', maxWidth: 460, textAlign: 'center', boxShadow: '0 8px 40px rgba(0,201,177,0.12)' }}>
-        <div style={{ fontSize: 42, marginBottom: 12 }}>{status === 'success' ? '✅' : '✉️'}</div>
-        <h1 style={{ color: '#0D2B35', fontSize: 24, marginBottom: 10 }}>{status === 'success' ? 'Email verified' : 'Verify your email'}</h1>
-        <p style={{ color: '#4A6572', lineHeight: 1.6 }}>{message || 'Check your inbox for the verification link.'}</p>
-        {status === 'resend' && (
-          <>
-            <input type="email" placeholder="yourname@iiitsonepat.ac.in" value={email} onChange={e => setEmail(e.target.value)}
-              style={{ width: '100%', padding: 12, marginTop: 18, borderRadius: 10, border: '1.5px solid #D0ECE8', boxSizing: 'border-box' }} />
-            <button onClick={resend} disabled={sending} style={{ width: '100%', padding: 13, marginTop: 12, border: 'none', borderRadius: 10, background: '#00A896', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
-              {sending ? 'Sending…' : 'Resend verification email'}
-            </button>
-          </>
-        )}
-        <Link to="/login" style={{ display: 'inline-block', marginTop: 22, color: '#00A896', fontWeight: 700 }}>Go to login</Link>
-      </div>
-    </div>
+    <AuthCard title={status === 'success' ? 'Email verified' : 'Verify your email'}>
+      <p style={{ color: '#4A6572', lineHeight: 1.6, textAlign: 'center' }}>{message}</p>
+      {status === 'success' && (
+        <Link to="/login" style={{ ...primaryAuthButton(false), display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 20 }}>Sign in</Link>
+      )}
+      {status === 'resend' && (
+        <form onSubmit={resend} style={{ marginTop: 20 }}>
+          <p style={{ color: '#7A9BA8', fontSize: 13, marginBottom: 8 }}>Didn't get it? Check your spam folder, or request a new link:</p>
+          <input type="email" aria-label="College email" placeholder="yourname@iiitsonepat.ac.in" value={email} onChange={e => setEmail(e.target.value)} style={authInput} />
+          <button type="submit" disabled={sending} style={{ ...primaryAuthButton(sending), marginTop: 10 }}>
+            {sending ? 'Sending…' : 'Resend verification email'}
+          </button>
+          <p style={{ textAlign: 'center', marginTop: 18 }}>
+            <Link to="/login" style={{ color: '#00A896', fontWeight: 700, textDecoration: 'none' }}>Back to sign in</Link>
+          </p>
+        </form>
+      )}
+    </AuthCard>
   )
 }

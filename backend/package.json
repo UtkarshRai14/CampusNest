@@ -1,7 +1,7 @@
 {
   "name": "campusnest-backend",
   "version": "1.0.0",
-  "description": "CampusNest Express/PostgreSQL backend (migrated from FastAPI)",
+  "description": "CampusNest marketplace API (Express + PostgreSQL)",
   "type": "commonjs",
   "main": "src/server.js",
   "engines": {
@@ -14,7 +14,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@google/genai": "^1.0.0",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.7.0",
     "cors": "^2.8.5",

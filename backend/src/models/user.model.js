@@ -152,11 +152,6 @@ async function findAll({ offset = 0, limit = 50, search = '' } = {}) {
   return { rows, total: countRows[0].total };
 }
 
-async function countAll() {
-  const { rows } = await pool.query('SELECT COUNT(*)::int AS count FROM users');
-  return rows[0].count;
-}
-
 // Foreign keys block deleting a user who still has related rows, so remove them first.
 // Returns the sender and receiver of each deleted message.
 async function deleteById(id) {
@@ -169,6 +164,7 @@ async function deleteById(id) {
        RETURNING sender_id, receiver_id`,
       [id]
     );
+    // Rows left from the removed chatbot feature still reference the user.
     await client.query('DELETE FROM chat_history WHERE user_id = $1', [id]);
     await client.query('DELETE FROM listings WHERE seller_id = $1', [id]);
     await client.query('DELETE FROM users WHERE id = $1', [id]);
@@ -187,6 +183,5 @@ module.exports = {
   consumePasswordReset,
   updateProfile,
   findAll,
-  countAll,
   deleteById,
 };

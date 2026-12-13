@@ -12,6 +12,13 @@ async function hashPassword(password) {
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
+// A login for an unknown email is checked against this hash, so it takes as long as a real one.
+let dummyHash;
+function getDummyHash() {
+  dummyHash ||= bcrypt.hash('campusnest-unknown-account', BCRYPT_ROUNDS);
+  return dummyHash;
+}
+
 async function verifyPassword(plain, hashed) {
   try {
     // Existing hashes made before the byte limit was enforced remain verifiable.
@@ -50,6 +57,7 @@ async function getUserFromToken(token) {
 
 module.exports = {
   hashPassword,
+  getDummyHash,
   verifyPassword,
   createAccessToken,
   decodeToken,

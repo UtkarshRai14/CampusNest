@@ -19,15 +19,13 @@ function createLimiter({ windowMs, limit, message, keyType = 'ip' }) {
   });
 }
 
-const api = createLimiter({ windowMs: 5 * 60 * 1000, limit: 300, message: 'Too many requests. Please try again shortly.' });
-const authIp = createLimiter({ windowMs: 15 * 60 * 1000, limit: 20, message: 'Too many authentication attempts. Please try again later.' });
-const resendEmail = createLimiter({ windowMs: 60 * 60 * 1000, limit: 3, keyType: 'email', message: 'Too many verification requests. Please try again later.' });
-const guestAi = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10, message: 'ARIA is receiving too many requests from this network. Please try again later.' });
-const aiIp = createLimiter({ windowMs: 15 * 60 * 1000, limit: 30, message: 'ARIA is receiving too many requests. Please try again later.' });
-const aiUser = createLimiter({ windowMs: 15 * 60 * 1000, limit: 20, keyType: 'user', message: 'You have reached the ARIA request limit. Please try again later.' });
-const listingIp = createLimiter({ windowMs: 15 * 60 * 1000, limit: 40, message: 'Too many listing operations. Please try again later.' });
+// IP limits are generous because many students on a campus network share one public IP.
+const api = createLimiter({ windowMs: 5 * 60 * 1000, limit: 1000, message: 'Too many requests. Please try again shortly.' });
+const authIp = createLimiter({ windowMs: 15 * 60 * 1000, limit: 60, message: 'Too many authentication attempts. Please try again later.' });
+const resendEmail = createLimiter({ windowMs: 60 * 60 * 1000, limit: 3, keyType: 'email', message: 'Too many email requests for this address. Please try again later.' });
+const listingIp = createLimiter({ windowMs: 15 * 60 * 1000, limit: 60, message: 'Too many listing operations. Please try again later.' });
 const listingUser = createLimiter({ windowMs: 60 * 60 * 1000, limit: 20, keyType: 'user', message: 'You have reached the listing creation limit. Please try again later.' });
-const messageIp = createLimiter({ windowMs: 15 * 60 * 1000, limit: 120, message: 'Too many messages. Please try again later.' });
+const messageIp = createLimiter({ windowMs: 15 * 60 * 1000, limit: 300, message: 'Too many messages. Please try again later.' });
 const messageUser = createLimiter({ windowMs: 15 * 60 * 1000, limit: 60, keyType: 'user', message: 'You have reached the message limit. Please try again later.' });
 
-module.exports = { createLimiter, api, authIp, resendEmail, guestAi, aiIp, aiUser, listingIp, listingUser, messageIp, messageUser };
+module.exports = { createLimiter, api, authIp, resendEmail, listingIp, listingUser, messageIp, messageUser };

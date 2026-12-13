@@ -1,64 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import API from '../api/axios'
 import socket, { onReconnect } from '../api/socket'
 import useAuthStore from '../store/authStore'
-import toast from 'react-hot-toast'
 import useIsMobile from '../hooks/useIsMobile'
-
-// Canned, generic replies. They never contain personal details such as locations or times.
-const BUYER_REPLIES = [
-  { icon: '📦', text: 'Is this still available?' },
-  { icon: '💰', text: 'Is the price negotiable?' },
-  { icon: '📍', text: 'Where and when can we meet on campus?' },
-  { icon: '📸', text: 'Could you share more photos?' },
-  { icon: '👍', text: "Sounds good, let's do it." },
-  { icon: '🙏', text: 'Thank you!' },
-]
-
-const SELLER_DEFAULT_REPLIES = [
-  { icon: '✅', text: 'Yes, it is still available.' },
-  { icon: '🤝', text: "The price is negotiable. Let's discuss." },
-  { icon: '📍', text: "Let's meet on campus. When are you free?" },
-  { icon: '👍', text: "Sounds good, let's do it." },
-  { icon: '🙏', text: 'Thanks for your interest!' },
-]
-
-// The seller's suggestions depend on what the buyer last asked about.
-const SELLER_TOPICS = [
-  { keywords: ['negotia', 'price', 'discount'], label: '💰 Price', replies: [
-    { icon: '🤝', text: 'The price is negotiable. What offer do you have in mind?' },
-    { icon: '💰', text: 'Sorry, the price is fixed.' },
-  ]},
-  { keywords: ['available', 'still', 'sold'], label: '📦 Availability', replies: [
-    { icon: '✅', text: 'Yes, it is still available.' },
-    { icon: '❌', text: 'Sorry, this item is no longer available.' },
-  ]},
-  { keywords: ['where', 'location', 'collect', 'meet'], label: '📍 Meeting', replies: [
-    { icon: '🏫', text: "Let's meet somewhere on campus. Where is convenient for you?" },
-    { icon: '🕐', text: 'When are you free to meet?' },
-  ]},
-  { keywords: ['condition', 'working', 'photo'], label: '⭐ Condition', replies: [
-    { icon: '✅', text: 'You are welcome to check the item in person before buying.' },
-    { icon: '📸', text: 'I can share more photos. What would you like to see?' },
-  ]},
-  { keywords: ['when', 'time', 'today'], label: '📅 Timing', replies: [
-    { icon: '📅', text: 'What day and time work for you?' },
-  ]},
-]
-
-function getQuickReplies(messages, currentUserId, isSeller) {
-  const fallback = { label: '💬 Quick Replies', replies: isSeller ? SELLER_DEFAULT_REPLIES : BUYER_REPLIES }
-  if (!isSeller) return fallback
-  const lastReceived = [...messages].reverse().find(m => m.sender_id !== currentUserId)
-  if (!lastReceived) return fallback
-  const text = lastReceived.content.toLowerCase()
-  return SELLER_TOPICS.find(t => t.keywords.some(k => text.includes(k))) || fallback
-}
+import { errorMessage } from '../constants'
 
 const isInConversation = (msg, conv) => msg.listing_id === conv.listing_id
   && (msg.sender_id === conv.other_user_id || msg.receiver_id === conv.other_user_id)
+
+const sameConversation = (a, b) => a?.listing_id === b?.listing_id && a?.other_user_id === b?.other_user_id
 
 // A saved message can arrive twice (send response and live event) but is shown once.
 // It takes the place of this tab's temporary copy of the same text, if there is one.
@@ -68,17 +20,35 @@ function withMessage(list, msg) {
   return tempIndex === -1 ? [...list, msg] : list.map((m, i) => (i === tempIndex ? msg : m))
 }
 
-function mergeMessages(existing, incoming) {
+export function mergeMessages(existing, incoming) {
   return incoming.reduce(withMessage, existing).sort((a, b) => {
     const timeDifference = new Date(a.created_at) - new Date(b.created_at)
     return timeDifference || String(a.id).localeCompare(String(b.id), undefined, { numeric: true })
   })
 }
 
+// Today's messages show the time; older ones also show the date.
+export function formatMessageTime(value, now = new Date()) {
+  const date = new Date(value)
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (date.toDateString() === now.toDateString()) return time
+  const sameYear = date.getFullYear() === now.getFullYear()
+  return `${date.toLocaleDateString([], { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })}, ${time}`
+}
+
+const avatar = (name, size) => (
+  <div style={{ width: size, height: size, borderRadius: '50%', flexShrink: 0, background: '#00A896', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: size * 0.4 }}>
+    {name?.[0]?.toUpperCase() || '?'}
+  </div>
+)
+
+const iconButton = { height: 34, padding: '0 12px', borderRadius: 17, border: '1.5px solid #D0ECE8', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#00A896', flexShrink: 0 }
+
 export default function Messages() {
-  const { isAuthenticated, user } = useAuthStore()
-  const navigate = useNavigate()
+  const { user } = useAuthStore()
   const isMobile = useIsMobile()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [conversations, setConversations] = useState([])
   const [activeConv, setActiveConv] = useState(null)
   const [messages, setMessages] = useState([])
@@ -86,8 +56,6 @@ export default function Messages() {
   const [sending, setSending] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
-  const [showQuickReplies, setShowQuickReplies] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
   const [hasMoreMessages, setHasMoreMessages] = useState(false)
   const [olderCursor, setOlderCursor] = useState(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -97,9 +65,11 @@ export default function Messages() {
   // Socket handlers are registered once, so they read the open conversation through a ref.
   const activeConvRef = useRef(null)
   const sendingRef = useRef(false)
+  // A conversation to open once the list loads (after messaging a seller from a listing).
+  const pendingOpenRef = useRef(location.state?.open || null)
 
   useEffect(() => {
-    if (shouldScrollToBottomRef.current) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (shouldScrollToBottomRef.current) bottomRef.current?.scrollIntoView({ block: 'end' })
     shouldScrollToBottomRef.current = true
   }, [messages])
 
@@ -107,14 +77,19 @@ export default function Messages() {
     if (!silent) setLoading(true)
     try {
       const res = await API.get('/messages/conversations')
-      const data = res.data?.conversations
-      setConversations(Array.isArray(data) ? data : [])
+      const data = Array.isArray(res.data?.conversations) ? res.data.conversations : []
+      setConversations(data)
       setLoadError(false)
-      return Array.isArray(data) ? data : []
+      // Keep the open conversation's details (name, contact settings) current.
+      const open = activeConvRef.current && data.find(c => sameConversation(c, activeConvRef.current))
+      if (open) { activeConvRef.current = open; setActiveConv(open) }
+      return data
     } catch {
       if (!silent) setLoadError(true)
       return null
-    } finally { if (!silent) setLoading(false) }
+    } finally {
+      if (!silent) setLoading(false)
+    }
   }
 
   // Opening a thread also marks the messages you received in it as read.
@@ -129,31 +104,57 @@ export default function Messages() {
     }
   }
 
-  const isStillActive = (conv) => activeConvRef.current?.conversation_id === conv.conversation_id
-
-  const selectConversation = (conv) => {
-    activeConvRef.current = conv
-    setActiveConv(conv)
-  }
+  const isStillActive = (conv) => sameConversation(activeConvRef.current, conv)
 
   const markRead = (conv) => API.post(`/messages/${conv.listing_id}/${conv.other_user_id}/read`).catch(() => {})
+
+  const closeConversation = () => {
+    activeConvRef.current = null
+    setActiveConv(null)
+    setMessages([])
+    setHasMoreMessages(false)
+    setOlderCursor(null)
+  }
+
+  const applyThread = (conv, result, mergeWithCurrent) => {
+    if (!isStillActive(conv)) return
+    setMessages(prev => mergeMessages(mergeWithCurrent ? prev : [], result.messages))
+    setHasMoreMessages(result.hasMore)
+    setOlderCursor(result.nextBeforeId)
+  }
+
+  const openConversation = async (conv) => {
+    activeConvRef.current = conv
+    setActiveConv(conv)
+    setMessages([])
+    setHasMoreMessages(false)
+    setOlderCursor(null)
+    shouldScrollToBottomRef.current = true
+    try {
+      const result = await fetchThread(conv)
+      // Keep anything that arrived live while the thread was loading.
+      applyThread(conv, result, true)
+      fetchConversations(true)
+    } catch {
+      toast.error('Failed to load messages')
+    }
+  }
 
   const reloadActiveThread = async () => {
     const conv = activeConvRef.current
     if (!conv) return
-    try {
-      const fresh = await fetchThread(conv)
-      if (isStillActive(conv)) {
-        setMessages(prev => mergeMessages(prev, fresh.messages))
-        setHasMoreMessages(fresh.hasMore)
-        setOlderCursor(fresh.nextBeforeId)
-      }
-    } catch {}
+    try { applyThread(conv, await fetchThread(conv), true) } catch {}
   }
 
   useEffect(() => {
-    if (!isAuthenticated) { navigate('/login'); return }
-    fetchConversations()
+    fetchConversations().then(data => {
+      const pending = pendingOpenRef.current
+      pendingOpenRef.current = null
+      if (!pending || !data) return
+      navigate(location.pathname, { replace: true, state: null })
+      const conv = data.find(c => sameConversation(c, pending))
+      if (conv) openConversation(conv)
+    })
 
     const onNewMessage = async (msg) => {
       const conv = activeConvRef.current
@@ -168,7 +169,7 @@ export default function Messages() {
     const reload = async () => {
       const updated = await fetchConversations(true)
       const conv = activeConvRef.current
-      if (conv && updated && !updated.some(item => item.conversation_id === conv.conversation_id)) {
+      if (conv && updated && !updated.some(item => sameConversation(item, conv))) {
         closeConversation()
         return
       }
@@ -184,47 +185,6 @@ export default function Messages() {
       stopReconnectReload()
     }
   }, [])
-
-  const openConversation = async (conv) => {
-    selectConversation(conv)
-    setShowQuickReplies(false)
-    setMessages([])
-    setHasMoreMessages(false)
-    setOlderCursor(null)
-    shouldScrollToBottomRef.current = true
-    try {
-      const result = await fetchThread(conv)
-      if (!isStillActive(conv)) return
-      // Keep anything that arrived live while the thread was loading.
-      setMessages(prev => mergeMessages(result.messages, prev))
-      setHasMoreMessages(result.hasMore)
-      setOlderCursor(result.nextBeforeId)
-      fetchConversations(true)
-    } catch { toast.error('Failed to load messages') }
-  }
-
-  const closeConversation = () => {
-    activeConvRef.current = null
-    setActiveConv(null)
-    setMessages([])
-    setHasMoreMessages(false)
-    setOlderCursor(null)
-  }
-
-  const refreshMessages = async () => {
-    if (!activeConv) return
-    setRefreshing(true)
-    try {
-      const fresh = await fetchThread(activeConv)
-      if (isStillActive(activeConv)) {
-        setMessages(prev => mergeMessages(prev, fresh.messages))
-        setHasMoreMessages(fresh.hasMore)
-        setOlderCursor(fresh.nextBeforeId)
-      }
-      toast.success('Refreshed!')
-    } catch { toast.error('Failed to refresh') }
-    finally { setRefreshing(false) }
-  }
 
   const loadOlderMessages = async () => {
     const conv = activeConvRef.current
@@ -246,38 +206,35 @@ export default function Messages() {
     } catch {
       shouldScrollToBottomRef.current = true
       toast.error('Failed to load older messages')
+    } finally {
+      setLoadingOlder(false)
     }
-    finally { setLoadingOlder(false) }
   }
 
-  const shareContact = () => {
+  const hideConversation = async () => {
     if (!activeConv) return
-    if (!user?.whatsapp) { toast.error('Add your WhatsApp number in Profile first.'); return }
-    sendMessage(`📇 Contact Card\n👤 ${user.name}\n✉️ ${user.email}\n📱 +91 ${user.whatsapp}`)
-  }
-
-  const deleteConversation = async () => {
-    if (!activeConv) return
-    if (!window.confirm('Hide this conversation from your inbox? The other participant will keep their message history.')) return
+    if (!window.confirm('Remove this conversation from your inbox? The other person keeps their copy, and it comes back if either of you writes again.')) return
     try {
       await API.delete(`/messages/${activeConv.listing_id}/${activeConv.other_user_id}`)
-      toast.success('Conversation hidden')
+      toast.success('Conversation removed')
       closeConversation()
-    } catch { toast.error('Failed to delete') }
+      fetchConversations(true)
+    } catch {
+      toast.error('Failed to remove the conversation')
+    }
   }
 
-  const sendMessage = async (text) => {
-    const msgText = text || input.trim()
+  const sendMessage = async () => {
+    const text = input.trim()
     const conv = activeConv
-    if (!msgText || !conv || sendingRef.current) return
+    if (!text || !conv || sendingRef.current) return
     sendingRef.current = true
     setInput('')
-    setShowQuickReplies(false)
     setSending(true)
 
     const tempMsg = {
       id: `temp-${Date.now()}`,
-      content: msgText,
+      content: text,
       sender_id: user.id,
       receiver_id: conv.other_user_id,
       listing_id: conv.listing_id,
@@ -286,282 +243,140 @@ export default function Messages() {
     setMessages(prev => [...prev, tempMsg])
 
     try {
-      const res = await API.post('/messages/', {
-        content: msgText,
-        listing_id: conv.listing_id,
-        receiver_id: conv.other_user_id,
-      })
-      // The live event for this message (and any automatic first reply) may have come first.
+      const res = await API.post('/messages/', { content: text, listing_id: conv.listing_id, receiver_id: conv.other_user_id })
+      // The live event for this message may have arrived first.
       if (isStillActive(conv)) setMessages(prev => mergeMessages(prev.filter(m => m.id !== tempMsg.id), [res.data]))
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to send')
+      toast.error(errorMessage(err, 'Failed to send'))
       setMessages(prev => prev.filter(m => m.id !== tempMsg.id))
-      if (!text) setInput(msgText)
+      setInput(text)
+    } finally {
+      sendingRef.current = false
+      setSending(false)
     }
-    sendingRef.current = false
-    setSending(false)
   }
 
-  if (!isAuthenticated) return null
-
-  const lastReceivedMsg = [...messages].reverse().find(m => m.sender_id !== user?.id)
-  const isSeller = activeConv?.listing_seller_id === user?.id
-  const quickReplies = getQuickReplies(messages, user?.id, isSeller)
+  const showList = !isMobile || !activeConv
+  const showThread = !isMobile || activeConv
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F5FFFE' }}>
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 24px' }}>
+    <div style={{ maxWidth: 1200, margin: '0 auto', padding: isMobile ? '16px 12px' : '24px 20px' }}>
+      <h1 style={{ fontSize: 24, fontWeight: 900, color: '#0D2B35', marginBottom: 16 }}>Messages</h1>
 
-        <motion.h1 initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
-          style={{ fontSize: 26, fontWeight: 900, color: '#0D2B35', marginBottom: 24 }}>
-          💬 Messages
-        </motion.h1>
-
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '300px 1fr', gap: 20, height: isMobile ? '75vh' : '78vh' }}>
-
-          <div style={{ background: '#fff', borderRadius: 20, border: '1px solid #D0F5F0', overflow: 'hidden', display: (isMobile && activeConv) ? 'none' : 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,201,177,0.07)' }}>
-            <div style={{ padding: '18px 20px', borderBottom: '1px solid #E0F5F0', fontWeight: 800, color: '#0D2B35', fontSize: 15, background: 'linear-gradient(135deg, #F8FFFE, #F0FFFE)', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '300px 1fr', gap: 16, height: isMobile ? 'calc(100vh - 170px)' : '72vh', minHeight: 420 }}>
+        {showList && (
+          <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #D0F5F0', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid #E0F5F0', fontWeight: 800, color: '#0D2B35', display: 'flex', alignItems: 'center' }}>
               Conversations
-              {conversations.length > 0 && (
-                <span style={{ background: 'linear-gradient(135deg, #00C9B1, #00A896)', color: '#fff', borderRadius: 20, padding: '2px 8px', fontSize: 12, fontWeight: 700 }}>{conversations.length}</span>
-              )}
-              <button onClick={() => fetchConversations()} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#00A896' }} title="Refresh">🔄</button>
+              <button onClick={() => fetchConversations()} style={{ marginLeft: 'auto', ...iconButton, height: 28 }}>Refresh</button>
             </div>
-
             <div style={{ flex: 1, overflowY: 'auto' }}>
               {loading ? (
-                <div style={{ padding: 20 }}>
-                  {[...Array(3)].map((_, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 12, padding: '12px 0', borderBottom: '1px solid #F0F8F6' }}>
-                      <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#E0F5F0', flexShrink: 0 }} />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ height: 13, background: '#E0F5F0', borderRadius: 6, marginBottom: 6, width: '70%' }} />
-                        <div style={{ height: 11, background: '#E0F5F0', borderRadius: 6, width: '50%' }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <p style={{ padding: 20, color: '#7A9BA8' }}>Loading…</p>
               ) : loadError ? (
-                <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 40, marginBottom: 12 }}>⚠️</div>
-                  <p style={{ color: '#7A9BA8', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Unable to load conversations. Please try again.</p>
-                  <button onClick={() => fetchConversations()} style={{ padding: '8px 18px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #00C9B1, #00A896)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>Try again</button>
+                <div style={{ padding: 20, textAlign: 'center' }}>
+                  <p style={{ color: '#7A9BA8', fontSize: 14, marginBottom: 10 }}>Unable to load conversations.</p>
+                  <button onClick={() => fetchConversations()} style={iconButton}>Try again</button>
                 </div>
               ) : conversations.length === 0 ? (
-                <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 40, marginBottom: 12 }}>📭</div>
-                  <p style={{ color: '#7A9BA8', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>No messages yet</p>
-                  <Link to="/listings" style={{ display: 'inline-block', padding: '8px 18px', borderRadius: 10, background: 'linear-gradient(135deg, #00C9B1, #00A896)', color: '#fff', fontWeight: 700, fontSize: 13, textDecoration: 'none' }}>Browse Listings</Link>
+                <div style={{ padding: '32px 20px', textAlign: 'center' }}>
+                  <p style={{ color: '#7A9BA8', fontSize: 14, marginBottom: 12 }}>No messages yet. Find something you like and message the seller.</p>
+                  <Link to="/listings" style={{ color: '#00A896', fontWeight: 700 }}>Browse listings</Link>
                 </div>
-              ) : conversations.map((conv, i) => (
-                <motion.div key={conv.conversation_id || i}
-                  initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  onClick={() => openConversation(conv)}
-                  style={{
-                    padding: '14px 18px', cursor: 'pointer',
-                    background: activeConv?.conversation_id === conv.conversation_id ? 'rgba(0,201,177,0.08)' : 'transparent',
-                    borderLeft: activeConv?.conversation_id === conv.conversation_id ? '3px solid #00C9B1' : '3px solid transparent',
-                    borderBottom: '1px solid #F5FFFE', transition: 'all 0.2s',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg, #00C9B1, #00A8E8)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: 17 }}>
-                      {conv.other_user_name?.[0]?.toUpperCase() || '?'}
-                    </div>
+              ) : conversations.map(conv => {
+                const active = sameConversation(activeConv, conv)
+                return (
+                  <button key={conv.conversation_id} onClick={() => openConversation(conv)}
+                    style={{ display: 'flex', width: '100%', textAlign: 'left', alignItems: 'center', gap: 12, padding: '12px 16px', cursor: 'pointer', border: 'none', borderBottom: '1px solid #F0F8F6', borderLeft: `3px solid ${active ? '#00A896' : 'transparent'}`, background: active ? '#F0FFFE' : '#fff', fontFamily: 'inherit' }}>
+                    {avatar(conv.other_user_name, 40)}
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 700, color: '#0D2B35', fontSize: 14, marginBottom: 2 }}>{conv.other_user_name}</div>
-                      <div style={{ fontSize: 12, color: '#00A896', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>📦 {conv.listing_title}</div>
+                      <div style={{ fontWeight: 700, color: '#0D2B35', fontSize: 14 }}>{conv.other_user_name}</div>
+                      <div style={{ fontSize: 12, color: '#00A896', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{conv.listing_title}</div>
                       {conv.last_message && (
-                        <div style={{ fontSize: 12, color: conv.unread_count > 0 ? '#0D2B35' : '#A0BCBB', fontWeight: conv.unread_count > 0 ? 700 : 400, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{conv.last_message}</div>
+                        <div style={{ fontSize: 12, color: conv.unread_count > 0 ? '#0D2B35' : '#7A9BA8', fontWeight: conv.unread_count > 0 ? 700 : 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{conv.last_message}</div>
                       )}
                     </div>
                     {conv.unread_count > 0 && (
-                      <span style={{ background: 'linear-gradient(135deg, #00C9B1, #00A896)', color: '#fff', borderRadius: 20, minWidth: 20, height: 20, padding: '0 6px', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{conv.unread_count}</span>
+                      <span style={{ background: '#00A896', color: '#fff', borderRadius: 10, minWidth: 20, height: 20, padding: '0 6px', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{conv.unread_count}</span>
                     )}
-                  </div>
-                </motion.div>
-              ))}
+                  </button>
+                )
+              })}
             </div>
           </div>
+        )}
 
-          <div style={{ background: '#fff', borderRadius: 20, border: '1px solid #D0F5F0', display: (isMobile && !activeConv) ? 'none' : 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,201,177,0.07)' }}>
+        {showThread && (
+          <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #D0F5F0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             {!activeConv ? (
-              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
-                <div style={{ fontSize: 64, marginBottom: 16, opacity: 0.4 }}>💬</div>
-                <h3 style={{ color: '#0D2B35', fontWeight: 800, marginBottom: 8 }}>Select a conversation</h3>
-                <p style={{ color: '#7A9BA8', fontSize: 14 }}>Choose from the left to start chatting</p>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7A9BA8', padding: 20, textAlign: 'center' }}>
+                Select a conversation to read and reply.
               </div>
             ) : (
               <>
-
-                <div style={{ padding: '12px 16px', borderBottom: '1px solid #E0F5F0', display: 'flex', alignItems: 'center', gap: 10, background: 'linear-gradient(135deg, #F8FFFE, #F0FFFE)', flexWrap: 'nowrap' }}>
+                <div style={{ padding: '10px 14px', borderBottom: '1px solid #E0F5F0', display: 'flex', alignItems: 'center', gap: 10 }}>
                   {isMobile && (
-                    <button onClick={closeConversation} style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: '#00A896', flexShrink: 0, padding: 0, lineHeight: 1 }}>←</button>
+                    <button onClick={closeConversation} aria-label="Back to conversations" style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: '#00A896', padding: 0 }}>←</button>
                   )}
-
-                  <div style={{ width: 40, height: 40, minWidth: 40, borderRadius: '50%', background: 'linear-gradient(135deg, #00C9B1, #00A8E8)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: 16, flexShrink: 0 }}>
-                    {activeConv.other_user_name?.[0]?.toUpperCase()}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                    <div style={{ fontWeight: 800, color: '#0D2B35', fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeConv.other_user_name}</div>
-                    <div style={{ fontSize: 11, color: '#00A896', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>📦 {activeConv.listing_title}</div>
-                    {activeConv.other_user_email && !isMobile && (
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
-                        <a href={'mailto:' + activeConv.other_user_email} style={{ fontSize: 11, color: '#7A9BA8', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          ✉️ {activeConv.other_user_email}
-                        </a>
+                  {avatar(activeConv.other_user_name, 36)}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, color: '#0D2B35', fontSize: 14 }}>{activeConv.other_user_name}</div>
+                    <Link to={`/listings/${activeConv.listing_id}`} style={{ fontSize: 12, color: '#00A896', fontWeight: 600, textDecoration: 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {activeConv.listing_title}
+                    </Link>
+                    {(activeConv.other_user_email || activeConv.other_user_whatsapp) && (
+                      <div style={{ display: 'flex', gap: 10, marginTop: 2, flexWrap: 'wrap', fontSize: 12 }}>
+                        {activeConv.other_user_email && <a href={`mailto:${activeConv.other_user_email}`} style={{ color: '#7A9BA8', textDecoration: 'none' }}>✉️ {activeConv.other_user_email}</a>}
                         {activeConv.other_user_whatsapp && (
-                          <a href={'https://wa.me/91' + activeConv.other_user_whatsapp.replace(/[^0-9]/g, '')} target='_blank' rel='noreferrer'
-                            style={{ fontSize: 11, color: '#25D366', fontWeight: 700, textDecoration: 'none', background: '#E8FFF0', padding: '2px 8px', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
-                            📱 WhatsApp
-                          </a>
+                          <a href={`https://wa.me/91${activeConv.other_user_whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" style={{ color: '#1DA851', fontWeight: 700, textDecoration: 'none' }}>📱 WhatsApp</a>
                         )}
                       </div>
                     )}
                   </div>
-
-                  <div style={{ display: 'flex', gap: isMobile ? 4 : 8, alignItems: 'center', flexShrink: 0 }}>
-                    <motion.button whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
-                      onClick={shareContact}
-                      title="Share my contact"
-                      style={{ width: isMobile ? 30 : 36, height: isMobile ? 30 : 36, borderRadius: '50%', border: '1.5px solid #B2EFE8', background: '#E8FBF8', cursor: 'pointer', fontSize: isMobile ? 13 : 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#00A896', flexShrink: 0 }}>
-                      📇
-                    </motion.button>
-                    <motion.button whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
-                      onClick={refreshMessages} disabled={refreshing}
-                      title="Refresh messages"
-                      style={{ width: isMobile ? 30 : 36, height: isMobile ? 30 : 36, borderRadius: '50%', border: '1.5px solid #D0ECE8', background: '#fff', cursor: 'pointer', fontSize: isMobile ? 13 : 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#00A896', flexShrink: 0 }}>
-                      {refreshing ? '⏳' : '🔄'}
-                    </motion.button>
-                    <motion.button whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
-                      onClick={deleteConversation}
-                      title="Delete conversation"
-                      style={{ width: isMobile ? 30 : 36, height: isMobile ? 30 : 36, borderRadius: '50%', border: '1.5px solid #FFD0D0', background: '#FFF5F5', cursor: 'pointer', fontSize: isMobile ? 13 : 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E05555', flexShrink: 0 }}>
-                      🗑️
-                    </motion.button>
-                  </div>
+                  <button onClick={hideConversation} title="Remove conversation from your inbox" style={{ ...iconButton, color: '#E05555', borderColor: '#FFD0D0' }}>Remove</button>
                 </div>
 
-                <div ref={messagesContainerRef} style={{ flex: 1, overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: 12, background: 'linear-gradient(180deg, #FAFFFE 0%, #F5FFFE 100%)' }}>
+                <div ref={messagesContainerRef} style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 10, background: '#FAFFFE' }}>
                   {hasMoreMessages && (
-                    <button type="button" onClick={loadOlderMessages} disabled={loadingOlder}
-                      style={{ alignSelf: 'center', border: '1px solid #D0ECE8', borderRadius: 20, padding: '7px 14px', background: '#fff', color: '#00A896', fontSize: 12, fontWeight: 700, cursor: loadingOlder ? 'wait' : 'pointer' }}>
-                      {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+                    <button type="button" onClick={loadOlderMessages} disabled={loadingOlder} style={{ ...iconButton, alignSelf: 'center' }}>
+                      {loadingOlder ? 'Loading…' : 'Load older messages'}
                     </button>
                   )}
-                  {messages.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: '40px 0', color: '#A0BCBB' }}>
-                      <div style={{ fontSize: 32, marginBottom: 8 }}>👋</div>
-                      <p style={{ fontSize: 14 }}>Start the conversation!</p>
-                    </div>
-                  ) : messages.map((m, i) => {
+                  {messages.map(m => {
                     const isMine = m.sender_id === user?.id
                     return (
-                      <motion.div key={m.id || i}
-                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', alignItems: 'flex-end', gap: 8 }}
-                      >
-                        {!isMine && (
-                          <div style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg, #00C9B1, #00A8E8)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: 12 }}>
-                            {activeConv.other_user_name?.[0]?.toUpperCase()}
-                          </div>
-                        )}
+                      <div key={m.id} style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start' }}>
                         <div style={{
-                          maxWidth: isMobile ? '78%' : '65%', padding: isMobile ? '9px 13px' : '11px 16px', borderRadius: 18,
-                          borderBottomRightRadius: isMine ? 4 : 18,
-                          borderBottomLeftRadius: isMine ? 18 : 4,
-                          background: isMine ? 'linear-gradient(135deg, #00C9B1, #00A896)' : '#fff',
-                          color: isMine ? '#fff' : '#0D2B35',
-                          fontSize: isMobile ? 13 : 14, lineHeight: 1.5,
-                          border: isMine ? 'none' : '1px solid #E0F5F0',
-                          boxShadow: isMine ? '0 4px 12px rgba(0,201,177,0.3)' : '0 2px 8px rgba(0,0,0,0.05)',
-                          whiteSpace: 'pre-line',
+                          maxWidth: isMobile ? '82%' : '65%', padding: '9px 14px', borderRadius: 16,
+                          borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4,
+                          background: isMine ? '#00A896' : '#fff', color: isMine ? '#fff' : '#0D2B35',
+                          border: isMine ? 'none' : '1px solid #E0F5F0', fontSize: 14, lineHeight: 1.5,
+                          whiteSpace: 'pre-line', overflowWrap: 'anywhere',
                         }}>
-                          {m.content.startsWith('📇 Contact Card') ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              <div style={{ fontWeight: 800, fontSize: 12, opacity: 0.8, marginBottom: 4 }}>📇 CONTACT SHARED</div>
-                              {m.content.split('\n').slice(1).map((line, idx) => (
-                                <div key={idx} style={{ fontSize: 13 }}>{line}</div>
-                              ))}
-                            </div>
-                          ) : m.content}
-                          <div style={{ fontSize: 10, opacity: 0.7, marginTop: 4, textAlign: 'right' }}>
-                            {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            {isMine && ' ✓'}
-                          </div>
+                          {m.content}
+                          <div style={{ fontSize: 10, opacity: 0.75, marginTop: 3, textAlign: 'right' }}>{formatMessageTime(m.created_at)}</div>
                         </div>
-                      </motion.div>
+                      </div>
                     )
                   })}
                   <div ref={bottomRef} />
                 </div>
 
-                <AnimatePresence>
-                  {showQuickReplies && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      style={{ borderTop: '1px solid #E0F5F0', background: '#F8FFFE', overflow: 'hidden' }}
-                    >
-                      <div style={{ padding: '10px 16px 6px', display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #E0F5F0' }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: '#00A896' }}>⚡ {quickReplies.label}</span>
-                        {lastReceivedMsg && (
-                          <span style={{ fontSize: 11, color: '#A0BCBB', background: '#F0FFFE', padding: '2px 10px', borderRadius: 20, border: '1px solid #E0F5F0', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            Re: "{lastReceivedMsg.content.length > 25 ? `${lastReceivedMsg.content.substring(0, 25)}...` : lastReceivedMsg.content}"
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
-                        {quickReplies.replies.map((reply, i) => (
-                          <motion.button key={i}
-                            initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: i * 0.04 }}
-                            whileHover={{ scale: 1.01, x: 4 }} whileTap={{ scale: 0.98 }}
-                            onClick={() => sendMessage(reply.text)}
-                            style={{ padding: '10px 14px', borderRadius: 10, border: '1.5px solid #D0ECE8', background: '#fff', color: '#0D2B35', fontSize: 13, cursor: 'pointer', fontWeight: 500, textAlign: 'left', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: 10 }}
-                            onMouseEnter={e => { e.currentTarget.style.borderColor = '#00C9B1'; e.currentTarget.style.background = '#F0FFFE' }}
-                            onMouseLeave={e => { e.currentTarget.style.borderColor = '#D0ECE8'; e.currentTarget.style.background = '#fff' }}
-                          >
-                            <span style={{ fontSize: 18, flexShrink: 0 }}>{reply.icon}</span>
-                            <span style={{ flex: 1 }}>{reply.text}</span>
-                            <span style={{ fontSize: 11, color: '#00C9B1', fontWeight: 700 }}>Send →</span>
-                          </motion.button>
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <div style={{ padding: isMobile ? '10px 10px' : '12px 16px', borderTop: '1px solid #E0F5F0', display: 'flex', gap: isMobile ? 6 : 10, alignItems: 'center', background: '#fff' }}>
-                  <motion.button whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.95 }}
-                    onClick={() => setShowQuickReplies(!showQuickReplies)}
-                    style={{ width: isMobile ? 36 : 42, height: isMobile ? 36 : 42, borderRadius: '50%', border: showQuickReplies ? 'none' : '1.5px solid #D0ECE8', background: showQuickReplies ? 'linear-gradient(135deg, #00C9B1, #00A896)' : '#F0FFFE', color: showQuickReplies ? '#fff' : '#00A896', fontSize: 16, cursor: 'pointer', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s' }}>
-                    ⚡
-                  </motion.button>
-                  <input
-                    value={input} onChange={e => setInput(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
-                    placeholder={isMobile ? "Type a message..." : "Type a message or tap ⚡ for quick replies..."}
-                    style={{ flex: 1, minWidth: 0, padding: isMobile ? '10px 12px' : '12px 16px', borderRadius: 24, border: '1.5px solid #D0ECE8', outline: 'none', fontSize: isMobile ? 13 : 14, color: '#0D2B35', background: '#F8FFFE', transition: 'all 0.2s' }}
-                    onFocus={e => e.target.style.borderColor = '#00C9B1'}
-                    onBlur={e => e.target.style.borderColor = '#D0ECE8'}
-                  />
-                  <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.95 }}
-                    onClick={() => sendMessage()} disabled={sending || !input.trim()}
-                    style={{ width: isMobile ? 38 : 44, height: isMobile ? 38 : 44, borderRadius: '50%', border: 'none', background: input.trim() ? 'linear-gradient(135deg, #00C9B1, #00A896)' : '#E0F5F0', color: input.trim() ? '#fff' : '#A0BCBB', fontSize: 18, cursor: input.trim() ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: input.trim() ? '0 4px 12px rgba(0,201,177,0.4)' : 'none', transition: 'all 0.2s', flexShrink: 0 }}>
-                    ↑
-                  </motion.button>
-                </div>
+                <form onSubmit={e => { e.preventDefault(); sendMessage() }}
+                  style={{ padding: 10, borderTop: '1px solid #E0F5F0', display: 'flex', gap: 8 }}>
+                  <input value={input} onChange={e => setInput(e.target.value)} maxLength={2000} aria-label="Type a message"
+                    placeholder="Type a message…"
+                    style={{ flex: 1, minWidth: 0, padding: '11px 14px', borderRadius: 22, border: '1.5px solid #D0ECE8', outline: 'none', fontSize: 14, color: '#0D2B35', background: '#F8FFFE' }} />
+                  <button type="submit" disabled={sending || !input.trim()}
+                    style={{ padding: '0 18px', borderRadius: 22, border: 'none', background: input.trim() ? '#00A896' : '#E0F5F0', color: input.trim() ? '#fff' : '#7A9BA8', fontWeight: 700, cursor: input.trim() ? 'pointer' : 'not-allowed' }}>
+                    Send
+                  </button>
+                </form>
               </>
             )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   )
 }
-
-export { mergeMessages }
