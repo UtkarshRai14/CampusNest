@@ -6,6 +6,7 @@ const env = require('./config/env');
 const pool = require('./db/pool');
 const { runMigrations } = require('./db/migrate');
 const { initRealtime } = require('./services/realtime.service');
+const { describeTransport } = require('./services/email.service');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler.middleware');
 const limits = require('./middleware/rateLimit.middleware');
 
@@ -78,6 +79,7 @@ async function start() {
 
   server.listen(env.port, () => {
     console.log(`CampusNest API listening on port ${env.port}`);
+    console.log(`[email] Delivery: ${describeTransport()}`);
   });
 
   // Hosts send SIGTERM before replacing the process on a deploy. Stop accepting connections,

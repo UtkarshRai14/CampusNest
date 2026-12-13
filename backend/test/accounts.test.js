@@ -7,7 +7,7 @@ const authService = require('../src/services/auth.service');
 const userModel = require('../src/models/user.model');
 const usersController = require('../src/controllers/users.controller');
 const { buildAutoReply } = require('../src/controllers/messages.controller');
-const { escapeHtml } = require('../src/services/email.service');
+const { escapeHtml, parseSender, sendVerificationEmail } = require('../src/services/email.service');
 
 function fakeResponse() {
   return { json(body) { this.body = body; return this; } };
@@ -125,6 +125,39 @@ test('the automatic first reply lists only contact details the seller shares', (
 
 test('names are escaped before being placed in email HTML', () => {
   assert.equal(escapeHtml('<b>"Tom" & Jerry\'s</b>'), '&lt;b&gt;&quot;Tom&quot; &amp; Jerry&#39;s&lt;/b&gt;');
+});
+
+test('the sender accepts "Name <address>" or a bare address', () => {
+  assert.deepEqual(parseSender('CampusNest <noreply@example.com>'), { name: 'CampusNest', email: 'noreply@example.com' });
+  assert.deepEqual(parseSender('"Campus Nest" <a@example.com>'), { name: 'Campus Nest', email: 'a@example.com' });
+  assert.deepEqual(parseSender('a@example.com'), { name: 'CampusNest', email: 'a@example.com' });
+});
+
+test('with a Brevo key, email is sent over the Brevo HTTPS API and failures are reported', async (t) => {
+  const env = require('../src/config/env');
+  const saved = { brevoApiKey: env.brevoApiKey, emailFrom: env.emailFrom };
+  t.after(() => Object.assign(env, saved));
+  Object.assign(env, { brevoApiKey: 'test-key', emailFrom: 'CampusNest <noreply@example.com>' });
+
+  const calls = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, status: 201, text: async () => '{}' };
+  });
+  await sendVerificationEmail('student@iiitsonepat.ac.in', 'Student', 'a'.repeat(64));
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(calls[0].options.headers['api-key'], 'test-key');
+  assert.ok(calls[0].options.signal, 'the request has a timeout');
+  const body = JSON.parse(calls[0].options.body);
+  assert.deepEqual(body.sender, { name: 'CampusNest', email: 'noreply@example.com' });
+  assert.deepEqual(body.to, [{ email: 'student@iiitsonepat.ac.in' }]);
+  assert.match(body.htmlContent, /verify-email\?token=a{64}/);
+
+  t.mock.method(console, 'error', () => {});
+  global.fetch.mock.mockImplementation(async () => ({ ok: false, status: 401, text: async () => '{"code":"unauthorized"}' }));
+  await assert.rejects(sendVerificationEmail('student@iiitsonepat.ac.in', 'Student', 'a'.repeat(64)), { code: 'BREVO_HTTP_401' });
 });
 
 test('production trusts one proxy hop by default and the setting can be overridden', () => {

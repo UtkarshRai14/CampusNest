@@ -56,7 +56,9 @@ const env = {
   smtpPort: parseInt(process.env.SMTP_PORT || process.env.SMTP_Port || '587', 10),
   smtpUser: process.env.SMTP_USER || process.env.SMTP_User || '',
   smtpPassword: process.env.SMTP_PASSWORD || process.env.SMTP_Password || '',
-  smtpFrom: process.env.SMTP_FROM || process.env.SMTP_USER || process.env.SMTP_User || '',
+  // Email over HTTPS, for hosts that block SMTP. Takes precedence over SMTP when set.
+  brevoApiKey: process.env.BREVO_API_KEY || '',
+  emailFrom: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER || process.env.SMTP_User || '',
 
   nodeEnv,
   jwtSecret: suppliedSecret || developmentSecret,

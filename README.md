@@ -44,7 +44,7 @@ npm test
 npm run build
 ```
 
-Without SMTP settings, development prints the verification and password-reset links to the backend console instead of emailing them, so you can register locally.
+Without email settings (Brevo or SMTP), development prints the verification and password-reset links to the backend console instead of emailing them, so you can register locally.
 
 To make yourself an admin: `UPDATE users SET is_admin = TRUE WHERE email = 'you@iiitsonepat.ac.in';`
 
@@ -59,7 +59,8 @@ To make yourself an admin: `UPDATE users SET is_admin = TRUE WHERE email = 'you@
 | `NODE_ENV` | production | Set to `production` on the deployed API. |
 | `CLIENT_URL` | production | Frontend origin(s) allowed by CORS, comma-separated. |
 | `APP_URL` | production | Public frontend URL used in email links. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | production | Email delivery. Registration fails with a clear error if email cannot be sent. |
+| `BREVO_API_KEY`, `EMAIL_FROM` | production (one of these or SMTP) | Email over Brevo's HTTPS API. Use this on Render's free plan, which blocks outbound SMTP. `EMAIL_FROM` (e.g. `CampusNest <you@gmail.com>`) must be a verified sender in Brevo. Takes precedence over SMTP. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | production (or Brevo) | Email over SMTP, for hosts that allow it (Render paid plans, local). Registration fails with a clear error if email cannot be sent. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | for photos | Listing photo uploads. Listings without a photo work without them. |
 | `TRUST_PROXY_HOPS` | no | Number of reverse proxies in front of the API, so rate limits count each visitor separately. Defaults to `1` in production (right for Render) and `0` elsewhere. `TRUSTED_PROXY_CIDRS` can list proxy ranges instead. |
 | `PORT` | no | API port (default `8000`; Render sets it). |
@@ -84,4 +85,5 @@ Notes:
 - The API applies pending database migrations every time it starts, so a fresh database or an older one is brought up to date by a normal deploy. `npm run migrate` does the same without starting the server.
 - `VITE_API_URL` is baked in at build time: redeploy the frontend after changing it. Set the backend's `CLIENT_URL` and `APP_URL` to the frontend's URL.
 - Render's free plan sleeps after inactivity; the frontend shows a "waking up the server" notice while the first request waits.
+- Render's free plan also blocks outbound SMTP (ports 25, 465, 587), so sign-up cannot send its verification email over SMTP there. Set `BREVO_API_KEY` and `EMAIL_FROM` instead. The startup log line `[email] Delivery: …` shows which method is in use.
 - After the first deploy you can confirm per-visitor rate limiting works by checking that different visitors are not throttled together; if they are, adjust `TRUST_PROXY_HOPS`.
